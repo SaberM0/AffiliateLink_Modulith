@@ -1,4 +1,4 @@
-package com.affiliateLink.common.exception;
+package ma.youcode.affiliatelink.common.exception;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 

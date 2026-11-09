@@ -1,4 +1,4 @@
-package com.affiliateLink.common.exception;
+package ma.youcode.affiliatelink.common.exception;
 
 /**
  * Exception levée si un email existe déjà sur la plateforme (Publisher ou Advertiser).

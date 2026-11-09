@@ -1,4 +1,4 @@
-package com.affiliateLink.common.exception;
+package ma.youcode.affiliatelink.common.exception;
 
 /**
  * Exception levée lorsqu'une ressource demandée (Publisher, Advertiser, Profile)

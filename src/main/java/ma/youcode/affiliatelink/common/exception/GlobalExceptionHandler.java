@@ -1,4 +1,4 @@
-package com.affiliateLink.common.exception;
+package ma.youcode.affiliatelink.common.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 
@@ -74,7 +75,7 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Intercepte les erreurs lorsqu'une ressource (Publisher, Advertiser, Profile) n'est pas trouvée.
+     * Intercepte les erreurs lorsqu'une ressource (Publisher, Advertiser, Profile, Offre, Campaign) n'est pas trouvée.
      * Renvoie un statut HTTP 404.
      */
     @ExceptionHandler(ResourceNotFoundException.class)
@@ -86,6 +87,25 @@ public class GlobalExceptionHandler {
                 HttpStatus.NOT_FOUND.value(),
                 HttpStatus.NOT_FOUND.getReasonPhrase(),
                 ex.getMessage(),
+                request.getRequestURI()
+        );
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
+    }
+
+    /**
+     * Intercepte les erreurs de ressource statique ou endpoint non mappé (Spring 6 / Boot 3).
+     * Renvoie un statut HTTP 404.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFound(
+            NoResourceFoundException ex,
+            HttpServletRequest request) {
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                HttpStatus.NOT_FOUND.value(),
+                HttpStatus.NOT_FOUND.getReasonPhrase(),
+                "La ressource demandée à l'adresse '" + request.getRequestURI() + "' n'existe pas.",
                 request.getRequestURI()
         );
 

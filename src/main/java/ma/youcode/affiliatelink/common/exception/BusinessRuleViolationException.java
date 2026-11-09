@@ -1,4 +1,4 @@
-package com.affiliateLink.common.exception;
+package ma.youcode.affiliatelink.common.exception;
 
 /**
  * Exception levée lorsqu'une règle de gestion (métier) est enfreinte.

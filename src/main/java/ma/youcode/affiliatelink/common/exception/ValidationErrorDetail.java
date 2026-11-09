@@ -1,4 +1,4 @@
-package com.affiliateLink.common.exception;
+package ma.youcode.affiliatelink.common.exception;
 
 /**
  * Détail d'une erreur de validation d'un champ spécifique dans une requête.

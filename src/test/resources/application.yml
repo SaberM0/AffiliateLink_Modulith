@@ -11,12 +11,12 @@ spring:
     password: ""
     driver-class-name: org.h2.Driver
 
-  # Flyway exécute le script V1 sur H2 pour garantir la validation du schéma
+  # Flyway exécute les migrations sur H2
   flyway:
     enabled: true
     locations: classpath:db/migration
 
-  # Hibernate valide que les entités correspondent au schéma généré par Flyway
+  # Hibernate valide que les entités correspondent au schéma Flyway
   jpa:
     hibernate:
       ddl-auto: validate
@@ -24,3 +24,9 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+
+logging:
+  level:
+    root: INFO
+    ma.youcode.affiliatelink: INFO
+    org.springframework.modulith: INFO
