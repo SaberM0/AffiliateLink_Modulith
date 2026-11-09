@@ -11,35 +11,66 @@
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
 
-    <groupId>com.affiliateLink</groupId>
+    <groupId>ma.youcode.affiliatelink</groupId>
     <artifactId>affiliatelink-platform</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <name>AffiliateLink Platform</name>
-    <description>AffiliateLink - Plateforme d'affiliation (Sprint 3 - Brief 2 : Module Profile)</description>
+    <description>AffiliateLink - Plateforme d'affiliation (Sprint 3 - Brief 3 : Spring Modulith &amp; Module Offer)</description>
 
     <properties>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <spring-modulith.version>1.2.4</spring-modulith.version>
+        <org.mapstruct.version>1.5.5.Final</org.mapstruct.version>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.modulith</groupId>
+                <artifactId>spring-modulith-bom</artifactId>
+                <version>${spring-modulith.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
-        <!-- Spring Boot Web : Permet d'exposer des APIs REST (Contrôleurs, DispatcherServlet, Tomcat embarqué) -->
+        <!-- Spring Boot Web : Permet d'exposer des APIs REST -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring Boot Data JPA : Abstraction ORM au-dessus d'Hibernate pour la persistance des données -->
+        <!-- Spring Boot Data JPA : Abstraction ORM Hibernate -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
 
-        <!-- Bean Validation (Hibernate Validator) : Validation déclarative des DTO (@Valid, @NotBlank, etc.) -->
+        <!-- Bean Validation (Hibernate Validator) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- Spring Modulith Starter Core & JPA Event Publication Registry -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-starter-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-starter-jpa</artifactId>
+        </dependency>
+
+        <!-- MapStruct pour le mapping DTO <-> Entités -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${org.mapstruct.version}</version>
         </dependency>
 
         <!-- Driver JDBC PostgreSQL -->
@@ -49,7 +80,7 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Flyway Core & Extension PostgreSQL : Gestion et versionnage des migrations de schéma SQL -->
+        <!-- Flyway Core & Extension PostgreSQL : Migrations de schéma SQL -->
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
@@ -59,7 +90,7 @@
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
-        <!-- Spring Boot Docker Compose : Démarre et configure automatiquement le conteneur PostgreSQL au lancement -->
+        <!-- Spring Boot Docker Compose -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-docker-compose</artifactId>
@@ -73,7 +104,14 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Base H2 en mémoire pour l'exécution rapide et autonome des tests automatisés -->
+        <!-- Spring Modulith Test (verify architecture & module tests) -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Base H2 en mémoire pour les tests automatisés -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
@@ -83,6 +121,21 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <source>${java.version}</source>
+                    <target>${java.version}</target>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${org.mapstruct.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
