@@ -1,11 +1,11 @@
-package com.affiliateLink.profile.controller;
+package ma.youcode.affiliatelink.profile.controller;
 
-import com.affiliateLink.profile.dto.request.UpdateProfileStatusRequest;
-import com.affiliateLink.profile.entity.Niche;
-import com.affiliateLink.profile.entity.Profile;
-import com.affiliateLink.profile.entity.ProfileStatus;
-import com.affiliateLink.profile.entity.Publisher;
-import com.affiliateLink.profile.repository.ProfileRepository;
+import ma.youcode.affiliatelink.profile.dto.request.UpdateProfileStatusRequest;
+import ma.youcode.affiliatelink.common.Niche;
+import ma.youcode.affiliatelink.profile.entity.Profile;
+import ma.youcode.affiliatelink.profile.entity.ProfileStatus;
+import ma.youcode.affiliatelink.profile.entity.Publisher;
+import ma.youcode.affiliatelink.profile.repository.ProfileRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

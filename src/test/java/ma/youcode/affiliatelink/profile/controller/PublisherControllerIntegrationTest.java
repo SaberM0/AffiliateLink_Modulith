@@ -1,10 +1,10 @@
-package com.affiliateLink.profile.controller;
+package ma.youcode.affiliatelink.profile.controller;
 
-import com.affiliateLink.profile.dto.request.CreatePublisherRequest;
-import com.affiliateLink.profile.entity.Niche;
-import com.affiliateLink.profile.entity.Publisher;
-import com.affiliateLink.profile.repository.ProfileRepository;
-import com.affiliateLink.profile.repository.PublisherRepository;
+import ma.youcode.affiliatelink.profile.dto.request.CreatePublisherRequest;
+import ma.youcode.affiliatelink.common.Niche;
+import ma.youcode.affiliatelink.profile.entity.Publisher;
+import ma.youcode.affiliatelink.profile.repository.ProfileRepository;
+import ma.youcode.affiliatelink.profile.repository.PublisherRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -1,6 +1,6 @@
-package com.affiliateLink.profile.entity;
+package ma.youcode.affiliatelink.profile.entity;
 
-import com.affiliateLink.common.exception.IllegalStatusTransitionException;
+import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -1,18 +1,20 @@
-package com.affiliateLink.profile.service;
+package ma.youcode.affiliatelink.profile.service;
 
-import com.affiliateLink.common.exception.EmailAlreadyExistsException;
-import com.affiliateLink.common.exception.ResourceNotFoundException;
-import com.affiliateLink.profile.dto.request.CreatePublisherRequest;
-import com.affiliateLink.profile.dto.response.PublisherResponse;
-import com.affiliateLink.profile.entity.Niche;
-import com.affiliateLink.profile.entity.ProfileStatus;
-import com.affiliateLink.profile.entity.Publisher;
-import com.affiliateLink.profile.repository.ProfileRepository;
-import com.affiliateLink.profile.repository.PublisherRepository;
+import ma.youcode.affiliatelink.common.Niche;
+import ma.youcode.affiliatelink.common.exception.EmailAlreadyExistsException;
+import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
+import ma.youcode.affiliatelink.profile.dto.request.CreatePublisherRequest;
+import ma.youcode.affiliatelink.profile.dto.response.PublisherResponse;
+import ma.youcode.affiliatelink.profile.entity.ProfileStatus;
+import ma.youcode.affiliatelink.profile.entity.Publisher;
+import ma.youcode.affiliatelink.profile.mapper.PublisherMapper;
+import ma.youcode.affiliatelink.profile.repository.ProfileRepository;
+import ma.youcode.affiliatelink.profile.repository.PublisherRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,11 +38,13 @@ class PublisherServiceTest {
     @Mock
     private ProfileRepository profileRepository;
 
+    private final PublisherMapper publisherMapper = Mappers.getMapper(PublisherMapper.class);
+
     private PublisherService publisherService;
 
     @BeforeEach
     void setUp() {
-        publisherService = new PublisherServiceImpl(publisherRepository, profileRepository);
+        publisherService = new PublisherServiceImpl(publisherRepository, profileRepository, publisherMapper);
     }
 
     @Test
@@ -56,19 +60,12 @@ class PublisherServiceTest {
         );
 
         when(profileRepository.existsByEmail("creator@youtube.com")).thenReturn(false);
-
-        Publisher savedPublisher = new Publisher(
-                request.email(),
-                request.firstName(),
-                request.lastName(),
-                request.niche(),
-                request.bio(),
-                request.country()
-        );
-        savedPublisher.setId(10L);
-        savedPublisher.setCreatedAt(Instant.now());
-
-        when(publisherRepository.save(any(Publisher.class))).thenReturn(savedPublisher);
+        when(publisherRepository.save(any(Publisher.class))).thenAnswer(invocation -> {
+            Publisher saved = invocation.getArgument(0);
+            saved.setId(10L);
+            saved.setCreatedAt(Instant.now());
+            return saved;
+        });
 
         PublisherResponse response = publisherService.createPublisher(request);
 
@@ -76,23 +73,26 @@ class PublisherServiceTest {
         assertEquals(10L, response.id());
         assertEquals("creator@youtube.com", response.email());
         assertEquals(ProfileStatus.PENDING, response.status());
+        assertEquals("Thomas", response.firstName());
         assertEquals(Niche.TECH, response.niche());
+
+        verify(profileRepository).existsByEmail("creator@youtube.com");
         verify(publisherRepository).save(any(Publisher.class));
     }
 
     @Test
-    @DisplayName("Création Publisher : échec avec 409 si l'email existe déjà")
-    void createPublisher_DuplicateEmail_ThrowsException() {
+    @DisplayName("Création Publisher : échec (409 Conflict) si l'email existe déjà")
+    void createPublisher_DuplicateEmail_ShouldThrowException() {
         CreatePublisherRequest request = new CreatePublisherRequest(
-                "existing@domain.com",
-                "Thomas",
-                "Dubois",
-                Niche.TECH,
-                "Tech reviewer",
-                "France"
+                "existing@example.com",
+                "Jean",
+                "Dupont",
+                Niche.GAMING,
+                "Gaming streamer",
+                "Belgique"
         );
 
-        when(profileRepository.existsByEmail("existing@domain.com")).thenReturn(true);
+        when(profileRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
         assertThrows(EmailAlreadyExistsException.class, () ->
                 publisherService.createPublisher(request)
@@ -100,29 +100,24 @@ class PublisherServiceTest {
     }
 
     @Test
-    @DisplayName("Recherche Publisher par ID : succès")
-    void getPublisherById_Success() {
-        Publisher publisher = new Publisher(
-                "thomas@tech.com",
-                "Thomas",
-                "Dubois",
-                Niche.TECH,
-                "Bio",
-                "France"
-        );
+    @DisplayName("Consultation par ID existant : retourne le DTO correspondant")
+    void getPublisherById_Found() {
+        Publisher publisher = new Publisher("found@example.com", "Lucie", "Bernard", Niche.LIFESTYLE, "Bio", "Suisse");
         publisher.setId(1L);
 
         when(publisherRepository.findById(1L)).thenReturn(Optional.of(publisher));
 
         PublisherResponse response = publisherService.getPublisherById(1L);
 
+        assertNotNull(response);
         assertEquals(1L, response.id());
-        assertEquals("thomas@tech.com", response.email());
+        assertEquals("found@example.com", response.email());
+        assertEquals("Lucie", response.firstName());
     }
 
     @Test
-    @DisplayName("Recherche Publisher par ID : 404 si introuvable")
-    void getPublisherById_NotFound_ThrowsException() {
+    @DisplayName("Consultation par ID inexistant : lève ResourceNotFoundException")
+    void getPublisherById_NotFound() {
         when(publisherRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () ->
@@ -131,11 +126,11 @@ class PublisherServiceTest {
     }
 
     @Test
-    @DisplayName("Récupération de tous les Publishers")
+    @DisplayName("Consultation de la liste : retourne tous les publishers")
     void getAllPublishers_Success() {
-        Publisher p1 = new Publisher("p1@test.com", "A", "B", Niche.GAMING, "Bio", "FR");
+        Publisher p1 = new Publisher("p1@example.com", "A", "B", Niche.FOOD, "Bio", "France");
         p1.setId(1L);
-        Publisher p2 = new Publisher("p2@test.com", "C", "D", Niche.SPORT, "Bio", "BE");
+        Publisher p2 = new Publisher("p2@example.com", "C", "D", Niche.SPORT, "Bio", "Canada");
         p2.setId(2L);
 
         when(publisherRepository.findAll()).thenReturn(List.of(p1, p2));
@@ -143,5 +138,7 @@ class PublisherServiceTest {
         List<PublisherResponse> list = publisherService.getAllPublishers();
 
         assertEquals(2, list.size());
+        assertEquals("p1@example.com", list.get(0).email());
+        assertEquals("p2@example.com", list.get(1).email());
     }
 }
