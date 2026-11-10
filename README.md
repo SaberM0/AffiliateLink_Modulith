@@ -1,40 +1,67 @@
-#  AffiliateLink - Module Profile (Sprint 3 - Brief 2)
+# AffiliateLink - Plateforme d'Affiliation (Sprint 3 - Brief 3)
 
-Plateforme d'affiliation nouvelle génération : implémentation de la première brique logicielle gérant l'identité et le cycle de vie de tous les acteurs (**Publishers** et **Advertisers**).
-
-Ce projet respecte l'ensemble des spécifications fonctionnelles, techniques et architecturales définies dans le brief **Sprint 3 - Brief 2**.
+Plateforme d'affiliation modulaire conçue avec **Spring Boot 3.3.4**, **Spring Modulith 1.2.4** et **MapStruct 1.5.5.Final**. Ce projet implémente l'architecture modulaire stricte regroupant le module **Profile** (identité, annonceurs et affiliés) et le module **Offer** (offres d'affiliation, campagnes marketing et gestion des tags), coordonnés par événements applicatifs découplés.
 
 ---
 
-## Architecture & Conception
+## 🏛️ Architecture & Conception Spring Modulith
 
-- **Organisation par Domaine (*Package-by-Feature*) :**
-  - `com.affiliateLink.profile` : Contient tout ce qui relève du module profile (contrôleurs, services, repositories, entités, DTOs).
-  - `com.affiliateLink.common` : Contient les éléments partagés et la gestion globale des erreurs (`@RestControllerAdvice`, format d'erreur standardisé).
-- **Héritage JPA en stratégie JOINED :**
-  - Table mère `profile_profiles` : `id`, `email` (unique sur toute la plateforme), `status`, `created_at`.
-  - Table fille `profile_publishers` : `id`, `first_name`, `last_name`, `niche`, `bio`, `country`.
-  - Table fille `profile_advertisers` : `id`, `company_name`, `sector`, `website`.
-- **Règles Métier Portées par les Entités (*Rich Domain Model*) :**
-  - Statut initial à la création : `PENDING`.
-  - Machine à états stricte :
-    - `PENDING` ➔ `ACTIVE`
-    - `ACTIVE` ➔ `SUSPENDED`
-    - `SUSPENDED` ➔ `ACTIVE`
-    - Toute autre transition lève une exception traduite en code HTTP `409 CONFLICT`.
-  - Un compte n'est jamais supprimé, il est suspendu.
-- **Sécurité & Découplage :**
-  - Les entités JPA ne sont **jamais** exposées par l'API.
-  - DTOs d'entrée et de sortie sous forme de `record`s Java immuables.
-  - Validation déclarative des entrées avec Bean Validation (`@Valid`, `@NotBlank`, `@Email`, `@NotNull`...).
-- **Persistance & Base de Données :**
-  - Schéma versionné avec **Flyway** (`V1__init_profile_schema.sql`).
-  - Hibernate en mode strict `spring.jpa.hibernate.ddl-auto: validate`.
-  - Intégration Docker Compose avec Spring Boot (`spring-boot-docker-compose`) pour démarrer PostgreSQL automatiquement.
+Le projet est structuré selon les standards stricts de **Spring Modulith** (`ma.youcode.affiliatelink`) :
+
+```
+ma.youcode.affiliatelink
+├── AffiliateLinkApplication.java
+├── common/                                 # Module ouvert (@ApplicationModule(type = OPEN))
+│   ├── entity/                             # Niche, etc.
+│   └── exception/                          # Gestionnaire global d'exceptions, codes HTTP normalisés
+├── profile/                                # Module Profile
+│   ├── ProfileApi.java                     # API publique du module
+│   ├── ProfileSuspended.java               # Événement du domaine public
+│   ├── dto/
+│   ├── entity/ (internal)                  # Profile, Publisher, Advertiser
+│   ├── repository/ (internal)
+│   ├── mapper/ (internal MapStruct)
+│   ├── service/ (internal)
+│   └── controller/ (internal)
+└── offer/                                  # Module Offer
+    ├── OfferApi.java                       # API publique du module
+    ├── dto/
+    ├── entity/ (internal)                  # Offre, Campaign, Tag, PayoutModel, CampaignStatus
+    ├── repository/ (internal)
+    ├── mapper/ (internal MapStruct)
+    ├── service/ (internal)
+    ├── listener/ (internal)                # ProfileSuspendedListener (@ApplicationModuleListener)
+    └── controller/ (internal)
+```
+
+### Principes Clés d'Architecture :
+1. **Encapsulation stricte des modules :**
+   - Les packages internes (`entity`, `repository`, `service`) ne sont jamais importés en dehors de leur module respectif.
+   - La vérification automatique de l'architecture est garantie par `ApplicationModules.of(AffiliateLinkApplication.class).verify()`.
+2. **Découplage des entités JPA :**
+   - Aucun lien JPA (`@ManyToOne`) direct entre `Offre` et `Advertiser`. L'entité `Offre` détient uniquement un identifiant logique `advertiserId: Long`.
+3. **Communication inter-modules par contrat et événements :**
+   - Vérification de l'annonceur actif lors de la création d'offres via `ProfileApi.isActive(Long)`.
+   - Lors de la suspension d'un profil (`ProfileStatus.SUSPENDED`), le module `profile` publie l'événement `ProfileSuspended(Long profileId)`.
+   - Le module `offer` écoute cet événement via `@ApplicationModuleListener` et met en pause (`PAUSED`) atomiquement toutes les campagnes actives de cet annonceur.
+4. **Mappers MapStruct :**
+   - Toutes les transformations entité ↔ DTO utilisent MapStruct (`componentModel = "spring"`), sans aucun mapping manuel.
+5. **Machine à états des campagnes :**
+   - États : `DRAFT`, `ACTIVE`, `PAUSED`, `ENDED`.
+   - Transitions autorisées :
+     - `DRAFT` ➔ `ACTIVE`
+     - `ACTIVE` ➔ `PAUSED` ou `ENDED`
+     - `PAUSED` ➔ `ACTIVE` ou `ENDED`
+     - `ENDED` ➔ aucune transition possible (état terminal)
+   - Règle d'activation atomique : L'activation d'une campagne met automatiquement en pause toute autre campagne déjà active sur la même offre au sein d'une transaction unique.
+6. **Journalisation SLF4J :**
+   - Logs applicatifs complets tracés à la fois sur la console et dans le fichier persistant `logs/affiliatelink.log`.
 
 ---
 
-## Endpoints de l'API REST
+## 📡 Endpoints de l'API REST
+
+### Module Profile (`/api`)
 
 | Méthode | URL | Codes Réponse | Description |
 |---|---|---|---|
@@ -46,30 +73,47 @@ Ce projet respecte l'ensemble des spécifications fonctionnelles, techniques et 
 | `GET` | `/api/advertisers/{id}` | `200`, `404` | Consultation d'un Advertiser par son identifiant |
 | `PATCH` | `/api/admin/profiles/{id}/status` | `204`, `404`, `409` | Validation, suspension ou réactivation d'un profil |
 
+### Module Offer (`/api`)
+
+| Méthode | URL | Codes Réponse | Description |
+|---|---|---|---|
+| `POST` | `/api/offres` | `201`, `400`, `404`, `409` | Création d'une offre pour un annonceur actif |
+| `GET` | `/api/offres` | `200`, `400` | Recherche filtrée (`niche`, `advertiserId`, `tag`, `keyword`, `page`, `size`, `sort`) |
+| `GET` | `/api/offres/{id}` | `200`, `404` | Consultation détaillée d'une offre avec ses campagnes |
+| `PUT` | `/api/offres/{id}` | `200`, `400`, `404` | Mise à jour des informations de l'offre et ses tags |
+| `POST` | `/api/offres/{id}/campaigns` | `201`, `400`, `404`, `409` | Création d'une campagne sous une offre (dates, budget, modèle de rémunération) |
+| `GET` | `/api/campaigns?status=ACTIVE` | `200` | Consultation des campagnes actives |
+| `PATCH` | `/api/campaigns/{id}/status` | `204`, `404`, `409` | Transition d'état d'une campagne (activation atomique) |
+
 ---
 
-## Prérequis & Démarrage Rapide
+## 🗄️ Base de Données & Migrations Flyway
+
+Les migrations sont versionnées et exécutées automatiquement au démarrage :
+- **`V1__init_profile_schema.sql`** : Tables `profile_profiles`, `profile_publishers`, `profile_advertisers`.
+- **`V2__init_offer_schema.sql`** : Tables `offer_offres`, `offer_campaigns`, `offer_tags`, `offer_offre_tags`, et la table `event_publication` pour la gestion des événements Modulith.
+
+---
+
+## 🚀 Démarrage & Exécution
 
 ### Prérequis
 - **Java 17** ou supérieur
 - **Maven 3.9+**
-- **Docker** et **Docker Compose**
+- **Docker** et **Docker Compose** (PostgreSQL)
 
-### 1. Démarrer l'application avec Docker Compose automatique
-Grâce à `spring-boot-docker-compose`, il suffit de lancer l'application et Spring Boot s'occupe de démarrer le conteneur PostgreSQL :
-
-```bash
-mvn spring-boot:run
-```
-
-Ou si vous souhaitez démarrer manuellement PostgreSQL au préalable :
+### 1. Démarrer avec Docker Compose
 ```bash
 docker compose up -d
 mvn spring-boot:run
 ```
 
-### 2. Exécuter la suite complète de tests (40 tests)
+### 2. Exécuter l'ensemble des tests automatisés
 ```bash
 mvn clean test
 ```
-Tous les scénarios (unitaires, services avec Mockito, intégration HTTP MockMvc pour 200, 201, 204, 400, 404, 409) sont exécutés avec succès.
+**69 tests** s'exécutent avec succès, incluant :
+- Le test de conformité architecturale Spring Modulith (`verify()`).
+- Les tests unitaires des services et entités avec Mockito.
+- Les tests d'intégration complets avec MockMvc couvrant les modules `profile` et `offer`.
+- Le test d'écouteur asynchrone d'événement et de concurrence atomique.
