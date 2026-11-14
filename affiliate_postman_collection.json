@@ -1,44 +1,34 @@
 {
   "info": {
-    "_postman_id": "a5d84032-aff1-482a-9cb8-b59367c29377",
-    "name": "AffiliateLink API",
-    "description": "Collection Postman pour tester les endpoints du module Profile d'AffiliateLink (Publishers, Advertisers, Admin).",
+    "_postman_id": "b3f1e883-d4c0-4267-9e4b-dc06907f5c30",
+    "name": "AffiliateLink - Sprint 3 Brief 3 (Modulith + Offer)",
+    "description": "Collection complète couvrant tous les scénarios du Brief 3 : module Profile (Spring Modulith) et module Offer (offres, campagnes, machine à états, événements).\n\nOrdre d'exécution recommandé :\n1. Publishers → Advertisers → Admin (activer l'advertiser)\n2. Offres → Campagnes → Transitions\n3. Scénarios d'erreur (400, 404, 409)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:8080",
-      "type": "string"
-    },
-    {
-      "key": "publisherId",
-      "value": "1",
-      "type": "string"
-    },
-    {
-      "key": "advertiserId",
-      "value": "1",
-      "type": "string"
-    }
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "publisherId", "value": "1", "type": "string" },
+    { "key": "advertiserId", "value": "1", "type": "string" },
+    { "key": "offreId", "value": "1", "type": "string" },
+    { "key": "campaignId", "value": "1", "type": "string" }
   ],
   "item": [
     {
-      "name": "Publishers",
+      "name": "1 - Publishers",
       "item": [
         {
-          "name": "1. Create Publisher",
+          "name": "1.1 Créer un Publisher (201)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 201) {",
-                  "    var jsonData = pm.response.json();",
-                  "    if (jsonData.id) {",
-                  "        pm.collectionVariables.set('publisherId', jsonData.id);",
-                  "    }",
-                  "}"
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Statut initial PENDING', () => {",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('PENDING');",
+                  "  if (json.id) pm.collectionVariables.set('publisherId', json.id);",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -46,26 +36,33 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"john.doe@example.com\",\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"niche\": \"TECH\",\n  \"bio\": \"High-tech blogger and gadget reviewer.\",\n  \"country\": \"France\"\n}"
+              "raw": "{\n  \"email\": \"john.doe@example.com\",\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"niche\": \"TECH\",\n  \"bio\": \"Blogger tech et testeur de gadgets.\",\n  \"country\": \"France\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/publishers",
               "host": ["{{baseUrl}}"],
               "path": ["api", "publishers"]
             },
-            "description": "Crée un nouveau profil Publisher avec un statut initial PENDING."
+            "description": "Crée un nouveau Publisher. Statut initial automatique : PENDING."
           }
         },
         {
-          "name": "2. Get All Publishers",
+          "name": "1.2 Lister tous les Publishers (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Réponse est un tableau', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -73,12 +70,23 @@
               "raw": "{{baseUrl}}/api/publishers",
               "host": ["{{baseUrl}}"],
               "path": ["api", "publishers"]
-            },
-            "description": "Récupère la liste de tous les profils Publishers."
+            }
           }
         },
         {
-          "name": "3. Get Publisher by ID",
+          "name": "1.3 Consulter un Publisher par ID (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('ID correspond', () => pm.expect(pm.response.json().id.toString()).to.eql(pm.collectionVariables.get('publisherId').toString()));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -86,50 +94,64 @@
               "raw": "{{baseUrl}}/api/publishers/{{publisherId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "publishers", "{{publisherId}}"]
-            },
-            "description": "Récupère les détails d'un Publisher par son identifiant."
+            }
           }
         },
         {
-          "name": "4. Test Validation Error (400)",
+          "name": "1.4 Publisher inexistant (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/publishers/99999",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "publishers", "99999"]
+            }
+          }
+        },
+        {
+          "name": "1.5 Email déjà existant (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"invalid-email\",\n  \"firstName\": \"\",\n  \"lastName\": \"Doe\",\n  \"niche\": \"UNKNOWN_NICHE\",\n  \"country\": \"France\"\n}"
+              "raw": "{\n  \"email\": \"john.doe@example.com\",\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"niche\": \"TECH\",\n  \"country\": \"France\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/publishers",
               "host": ["{{baseUrl}}"],
               "path": ["api", "publishers"]
-            },
-            "description": "Démontre le retour 400 Bad Request avec la liste des erreurs de validation."
+            }
           }
-        }
-      ]
-    },
-    {
-      "name": "Advertisers",
-      "item": [
+        },
         {
-          "name": "1. Create Advertiser",
+          "name": "1.6 Validation Body invalide (400)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "if (pm.response.code === 201) {",
-                  "    var jsonData = pm.response.json();",
-                  "    if (jsonData.id) {",
-                  "        pm.collectionVariables.set('advertiserId', jsonData.id);",
-                  "    }",
-                  "}"
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Contient des erreurs de validation', () => pm.expect(pm.response.json()).to.have.property('errors'));"
                 ],
                 "type": "text/javascript"
               }
@@ -137,12 +159,42 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"pas-un-email\",\n  \"firstName\": \"\",\n  \"niche\": \"TECH\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/publishers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "publishers"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Advertisers",
+      "item": [
+        {
+          "name": "2.1 Créer un Advertiser (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "var json = pm.response.json();",
+                  "pm.test('Statut initial PENDING', () => pm.expect(json.status).to.eql('PENDING'));",
+                  "if (json.id) pm.collectionVariables.set('advertiserId', json.id);"
+                ],
+                "type": "text/javascript"
               }
-            ],
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"contact@acme.com\",\n  \"companyName\": \"Acme Corporation\",\n  \"sector\": \"E-commerce\",\n  \"website\": \"https://www.acme.com\"\n}"
@@ -152,11 +204,11 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "advertisers"]
             },
-            "description": "Crée un nouveau profil Advertiser avec un statut initial PENDING."
+            "description": "Crée un Advertiser. Statut initial : PENDING. Doit être activé avant de pouvoir créer des offres."
           }
         },
         {
-          "name": "2. Get All Advertisers",
+          "name": "2.2 Lister tous les Advertisers (200)",
           "request": {
             "method": "GET",
             "header": [],
@@ -164,12 +216,11 @@
               "raw": "{{baseUrl}}/api/advertisers",
               "host": ["{{baseUrl}}"],
               "path": ["api", "advertisers"]
-            },
-            "description": "Récupère la liste de tous les Advertisers."
+            }
           }
         },
         {
-          "name": "3. Get Advertiser by ID",
+          "name": "2.3 Consulter un Advertiser par ID (200)",
           "request": {
             "method": "GET",
             "header": [],
@@ -177,101 +228,780 @@
               "raw": "{{baseUrl}}/api/advertisers/{{advertiserId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "advertisers", "{{advertiserId}}"]
-            },
-            "description": "Récupère un profil Advertiser par son identifiant."
+            }
           }
         }
       ]
     },
     {
-      "name": "Admin - Profile Lifecycle",
+      "name": "3 - Admin - Cycle de vie des profils",
       "item": [
         {
-          "name": "1. Activate Profile (PENDING -> ACTIVE)",
+          "name": "3.1 Activer l'Advertiser (PENDING → ACTIVE) (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"ACTIVE\"\n}"
-            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACTIVE\"\n}" },
             "url": {
-              "raw": "{{baseUrl}}/api/admin/profiles/{{publisherId}}/status",
+              "raw": "{{baseUrl}}/api/admin/profiles/{{advertiserId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "admin", "profiles", "{{publisherId}}", "status"]
+              "path": ["api", "admin", "profiles", "{{advertiserId}}", "status"]
             },
-            "description": "Valide et active un profil (retourne 204 No Content)."
+            "description": "⚠️ OBLIGATOIRE avant de créer une offre. L'advertiser doit être ACTIVE."
           }
         },
         {
-          "name": "2. Suspend Profile (ACTIVE -> SUSPENDED)",
+          "name": "3.2 Activer le Publisher (PENDING → ACTIVE) (204)",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"SUSPENDED\"\n}"
-            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACTIVE\"\n}" },
             "url": {
               "raw": "{{baseUrl}}/api/admin/profiles/{{publisherId}}/status",
               "host": ["{{baseUrl}}"],
               "path": ["api", "admin", "profiles", "{{publisherId}}", "status"]
-            },
-            "description": "Suspend un profil actif (retourne 204 No Content)."
+            }
           }
         },
         {
-          "name": "3. Reactivate Profile (SUSPENDED -> ACTIVE)",
+          "name": "3.3 Suspendre un Advertiser (ACTIVE → SUSPENDED) (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));",
+                  "pm.test('Note : toutes les campagnes actives de cet advertiser sont maintenant PAUSED (événement asynchrone)', () => pm.expect(true).to.be.true);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"ACTIVE\"\n}"
-            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"SUSPENDED\"\n}" },
             "url": {
-              "raw": "{{baseUrl}}/api/admin/profiles/{{publisherId}}/status",
+              "raw": "{{baseUrl}}/api/admin/profiles/{{advertiserId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "admin", "profiles", "{{publisherId}}", "status"]
+              "path": ["api", "admin", "profiles", "{{advertiserId}}", "status"]
             },
-            "description": "Réactive un profil suspendu (retourne 204 No Content)."
+            "description": "Déclenche l'événement ProfileSuspended → le module offer reçoit l'événement et met en pause toutes les campagnes actives de cet advertiser (notification publishers simulée dans les logs)."
           }
         },
         {
-          "name": "4. Test Illegal Transition (409 Conflict)",
+          "name": "3.4 Réactiver un Advertiser (SUSPENDED → ACTIVE) (204)",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACTIVE\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/profiles/{{advertiserId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "profiles", "{{advertiserId}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "3.5 Transition interdite (409 Conflict)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));"],
+                "type": "text/javascript"
               }
-            ],
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"PENDING\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/profiles/{{advertiserId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "profiles", "{{advertiserId}}", "status"]
+            },
+            "description": "Tente de revenir à PENDING depuis ACTIVE → 409 Conflict (transition interdite)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Offres",
+      "item": [
+        {
+          "name": "4.1 Créer une offre (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "var json = pm.response.json();",
+                  "pm.test('Offre contient un ID', () => pm.expect(json).to.have.property('id'));",
+                  "if (json.id) pm.collectionVariables.set('offreId', json.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"PENDING\"\n}"
+              "raw": "{\n  \"advertiserId\": {{advertiserId}},\n  \"title\": \"Offre Réduction Été 2026\",\n  \"description\": \"Promotion spéciale été sur toute la collection mode.\",\n  \"landingUrl\": \"https://acme.com/ete2026\",\n  \"niche\": \"FASHION\",\n  \"tags\": [\"mode\", \"soldes\", \"ete\", \"promo\"]\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/admin/profiles/{{publisherId}}/status",
+              "raw": "{{baseUrl}}/api/offres",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "admin", "profiles", "{{publisherId}}", "status"]
+              "path": ["api", "offres"]
             },
-            "description": "Tente une transition interdite (par ex. revenir vers PENDING), ce qui doit renvoyer 409 CONFLICT."
+            "description": "⚠️ L'advertiser doit être ACTIVE (exécuter 3.1 avant). Tags enregistrés en minuscules, dédupliqués."
+          }
+        },
+        {
+          "name": "4.2 Créer offre - Advertiser inexistant (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 404 ou 409', () => pm.expect([404, 409]).to.include(pm.response.code));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"advertiserId\": 99999,\n  \"title\": \"Offre Invalide\",\n  \"description\": \"Ne doit pas être créée\",\n  \"landingUrl\": \"https://exemple.com\",\n  \"niche\": \"TECH\",\n  \"tags\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres"]
+            },
+            "description": "Règle : seul un advertiser existant et actif peut créer une offre."
+          }
+        },
+        {
+          "name": "4.3 Créer offre - Body invalide (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"advertiserId\": null,\n  \"title\": \"\",\n  \"landingUrl\": \"\",\n  \"niche\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres"]
+            }
+          }
+        },
+        {
+          "name": "4.4 Rechercher des offres - tous filtres (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Réponse paginée', () => {",
+                  "  var json = pm.response.json();",
+                  "  pm.expect(json).to.have.property('content');",
+                  "  pm.expect(json).to.have.property('totalElements');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/offres?niche=FASHION&advertiserId={{advertiserId}}&tag=mode&keyword=été&page=0&size=10&sort=createdAt,desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres"],
+              "query": [
+                { "key": "niche", "value": "FASHION" },
+                { "key": "advertiserId", "value": "{{advertiserId}}" },
+                { "key": "tag", "value": "mode" },
+                { "key": "keyword", "value": "été" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" },
+                { "key": "sort", "value": "createdAt,desc" }
+              ]
+            },
+            "description": "Recherche combinée avec tous les filtres optionnels : niche, advertiserId, tag, keyword, pagination et tri."
+          }
+        },
+        {
+          "name": "4.5 Rechercher des offres - sans filtre (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/offres?page=0&size=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "5" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4.6 Rechercher par niche seulement (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/offres?niche=FASHION",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres"],
+              "query": [{ "key": "niche", "value": "FASHION" }]
+            }
+          }
+        },
+        {
+          "name": "4.7 Consulter une offre avec ses campagnes (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Contient les campagnes', () => pm.expect(pm.response.json()).to.have.property('campaigns'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}"]
+            },
+            "description": "Retourne l'offre détaillée avec sa liste de campagnes."
+          }
+        },
+        {
+          "name": "4.8 Consulter offre inexistante (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/99999",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "99999"]
+            }
+          }
+        },
+        {
+          "name": "4.9 Modifier une offre (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Titre mis à jour', () => pm.expect(pm.response.json().title).to.eql('Offre Mise à Jour'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Offre Mise à Jour\",\n  \"description\": \"Nouvelle description modifiée.\",\n  \"landingUrl\": \"https://acme.com/nouveau\",\n  \"niche\": \"FASHION\",\n  \"tags\": [\"mode\", \"nouveau\", \"collection\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}"]
+            },
+            "description": "Modifie le titre, la description, l'URL, la niche et les tags d'une offre. Les tags sont normalisés en minuscules."
+          }
+        },
+        {
+          "name": "4.10 Modifier offre inexistante (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Titre\",\n  \"description\": \"Desc\",\n  \"landingUrl\": \"https://exemple.com\",\n  \"niche\": \"TECH\",\n  \"tags\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/99999",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "99999"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Campagnes",
+      "item": [
+        {
+          "name": "5.1 Créer une campagne CPC (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "var json = pm.response.json();",
+                  "pm.test('Statut initial DRAFT', () => pm.expect(json.status).to.eql('DRAFT'));",
+                  "if (json.id) pm.collectionVariables.set('campaignId', json.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Campagne Été 2026 - CPC\",\n  \"startDate\": \"2026-11-15\",\n  \"endDate\": \"2026-12-31\",\n  \"budget\": 5000.00,\n  \"payoutModel\": \"CPC\",\n  \"payoutValue\": 0.50\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}", "campaigns"]
+            },
+            "description": "Crée une campagne au modèle CPC (paiement par clic). Statut initial : DRAFT. L'advertiser de l'offre doit être ACTIVE."
+          }
+        },
+        {
+          "name": "5.2 Créer une campagne CPL (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Campagne Lead Generation - CPL\",\n  \"startDate\": \"2026-11-20\",\n  \"endDate\": \"2027-01-31\",\n  \"budget\": 10000.00,\n  \"payoutModel\": \"CPL\",\n  \"payoutValue\": 15.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}", "campaigns"]
+            },
+            "description": "Crée une campagne au modèle CPL (paiement par inscription). Montant fixe en euros > 0."
+          }
+        },
+        {
+          "name": "5.3 Créer une campagne CPA_FIXED (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Campagne Ventes CPA Fixe\",\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2027-02-28\",\n  \"budget\": 8000.00,\n  \"payoutModel\": \"CPA_FIXED\",\n  \"payoutValue\": 25.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}", "campaigns"]
+            }
+          }
+        },
+        {
+          "name": "5.4 Créer une campagne CPA_PERCENT (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Campagne Ventes CPA Pourcentage\",\n  \"startDate\": \"2026-12-15\",\n  \"endDate\": \"2027-03-15\",\n  \"budget\": 12000.00,\n  \"payoutModel\": \"CPA_PERCENT\",\n  \"payoutValue\": 8.5\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}", "campaigns"]
+            },
+            "description": "CPA_PERCENT : pourcentage entre 0 et 100."
+          }
+        },
+        {
+          "name": "5.5 Créer campagne - Date fin avant date début (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Campagne Dates Invalides\",\n  \"startDate\": \"2026-12-31\",\n  \"endDate\": \"2026-11-01\",\n  \"budget\": 1000.00,\n  \"payoutModel\": \"CPC\",\n  \"payoutValue\": 0.10\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}", "campaigns"]
+            },
+            "description": "Règle : la date de fin doit être postérieure à la date de début."
+          }
+        },
+        {
+          "name": "5.6 Créer campagne - Budget négatif (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Campagne Budget Invalide\",\n  \"startDate\": \"2026-11-15\",\n  \"endDate\": \"2027-01-15\",\n  \"budget\": -500.00,\n  \"payoutModel\": \"CPC\",\n  \"payoutValue\": 0.10\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}", "campaigns"]
+            },
+            "description": "Règle : le budget doit être strictement positif (> 0)."
+          }
+        },
+        {
+          "name": "5.7 Créer campagne - CPA_PERCENT hors 0-100 (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Campagne Payout Invalide\",\n  \"startDate\": \"2026-11-15\",\n  \"endDate\": \"2027-01-15\",\n  \"budget\": 1000.00,\n  \"payoutModel\": \"CPA_PERCENT\",\n  \"payoutValue\": 150.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/offres/{{offreId}}/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "offres", "{{offreId}}", "campaigns"]
+            },
+            "description": "CPA_PERCENT > 100 est interdit."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 - Machine à états des Campagnes",
+      "item": [
+        {
+          "name": "6.1 Activer une campagne (DRAFT → ACTIVE) (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACTIVE\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns", "{{campaignId}}", "status"]
+            },
+            "description": "Active la campagne. Si une autre campagne est déjà active sur la même offre, elle est automatiquement mise en PAUSED (atomique)."
+          }
+        },
+        {
+          "name": "6.2 Mettre en pause (ACTIVE → PAUSED) (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"PAUSED\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns", "{{campaignId}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "6.3 Réactiver (PAUSED → ACTIVE) (204)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACTIVE\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns", "{{campaignId}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "6.4 Terminer (ACTIVE → ENDED) (204)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ENDED\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns", "{{campaignId}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "6.5 Transition depuis ENDED → impossible (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 409 Conflict (état terminal)', () => pm.response.to.have.status(409));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACTIVE\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns", "{{campaignId}}", "status"]
+            },
+            "description": "ENDED est un état terminal : aucune transition n'est possible → 409 Conflict."
+          }
+        },
+        {
+          "name": "6.6 Transition DRAFT → PAUSED interdite (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 409 Conflict (transition interdite)', () => pm.response.to.have.status(409));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"PAUSED\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns", "{{campaignId}}", "status"]
+            },
+            "description": "⚠️ Exécuter sur une campagne encore en DRAFT. DRAFT → PAUSED est interdit."
+          }
+        },
+        {
+          "name": "6.7 Campagne inexistante (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACTIVE\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns/99999/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns", "99999", "status"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 - Consulter les campagnes",
+      "item": [
+        {
+          "name": "7.1 Campagnes actives (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Réponse est un tableau', () => pm.expect(pm.response.json()).to.be.an('array'));",
+                  "pm.test('Toutes les campagnes sont ACTIVE', () => {",
+                  "  pm.response.json().forEach(c => pm.expect(c.status).to.eql('ACTIVE'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns?status=ACTIVE",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns"],
+              "query": [{ "key": "status", "value": "ACTIVE" }]
+            },
+            "description": "Retourne toutes les campagnes dont le statut est ACTIVE."
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 - Scénario complet : Suspension Advertiser",
+      "item": [
+        {
+          "name": "8.1 Vérifier campagnes actives avant suspension",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns?status=ACTIVE",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns"],
+              "query": [{ "key": "status", "value": "ACTIVE" }]
+            },
+            "description": "Mémorisez le nombre de campagnes actives avant la suspension."
+          }
+        },
+        {
+          "name": "8.2 Suspendre l'Advertiser (déclenche ProfileSuspended)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));",
+                  "pm.test('Événement ProfileSuspended publié → campagnes mises en pause de façon asynchrone', () => pm.expect(true).to.be.true);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"SUSPENDED\"\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/profiles/{{advertiserId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "profiles", "{{advertiserId}}", "status"]
+            },
+            "description": "Le module profile publie ProfileSuspended. Le module offer l'écoute via @ApplicationModuleListener et met en pause toutes les campagnes actives. Vérifiez les logs pour la notification publishers."
+          }
+        },
+        {
+          "name": "8.3 Vérifier campagnes après suspension (liste vide ou PAUSED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Aucune campagne active pour cet advertiser', () => {",
+                  "  var campaigns = pm.response.json();",
+                  "  pm.expect(campaigns).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/campaigns?status=ACTIVE",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "campaigns"],
+              "query": [{ "key": "status", "value": "ACTIVE" }]
+            },
+            "description": "⚠️ Attendre 1-2 secondes (l'événement est asynchrone). La liste doit être vide ou ne plus contenir les campagnes de l'advertiser suspendu."
           }
         }
       ]

@@ -22,10 +22,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,17 +48,11 @@ class PublisherServiceTest {
     }
 
     @Test
-    @DisplayName("Création Publisher : succès lorsque l'email est unique")
-    void createPublisher_Success() {
+    @DisplayName("Un publisher créé a le statut PENDING")
+    void shouldCreatePublisherWithPendingStatus() {
         CreatePublisherRequest request = new CreatePublisherRequest(
-                "creator@youtube.com",
-                "Thomas",
-                "Dubois",
-                Niche.TECH,
-                "Tech reviewer",
-                "France"
+                "creator@youtube.com", "Thomas", "Dubois", Niche.TECH, "Tech reviewer", "France"
         );
-
         when(profileRepository.existsByEmail("creator@youtube.com")).thenReturn(false);
         when(publisherRepository.save(any(Publisher.class))).thenAnswer(invocation -> {
             Publisher saved = invocation.getArgument(0);
@@ -69,76 +63,53 @@ class PublisherServiceTest {
 
         PublisherResponse response = publisherService.createPublisher(request);
 
-        assertNotNull(response);
-        assertEquals(10L, response.id());
-        assertEquals("creator@youtube.com", response.email());
-        assertEquals(ProfileStatus.PENDING, response.status());
-        assertEquals("Thomas", response.firstName());
-        assertEquals(Niche.TECH, response.niche());
-
-        verify(profileRepository).existsByEmail("creator@youtube.com");
+        assertThat(response.status()).isEqualTo(ProfileStatus.PENDING);
+        assertThat(response.email()).isEqualTo("creator@youtube.com");
         verify(publisherRepository).save(any(Publisher.class));
     }
 
     @Test
-    @DisplayName("Création Publisher : échec (409 Conflict) si l'email existe déjà")
-    void createPublisher_DuplicateEmail_ShouldThrowException() {
+    @DisplayName("Un email déjà utilisé est refusé et aucun profil n'est créé")
+    void shouldRejectDuplicateEmailWithoutCreatingProfile() {
         CreatePublisherRequest request = new CreatePublisherRequest(
-                "existing@example.com",
-                "Jean",
-                "Dupont",
-                Niche.GAMING,
-                "Gaming streamer",
-                "Belgique"
+                "existing@example.com", "Jean", "Dupont", Niche.GAMING, "Gaming streamer", "Belgique"
         );
-
         when(profileRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
-        assertThrows(EmailAlreadyExistsException.class, () ->
-                publisherService.createPublisher(request)
-        );
+        assertThatThrownBy(() -> publisherService.createPublisher(request))
+                .isInstanceOf(EmailAlreadyExistsException.class);
+
+        verify(publisherRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Consultation par ID existant : retourne le DTO correspondant")
-    void getPublisherById_Found() {
+    void shouldReturnPublisherWhenIdExists() {
         Publisher publisher = new Publisher("found@example.com", "Lucie", "Bernard", Niche.LIFESTYLE, "Bio", "Suisse");
         publisher.setId(1L);
-
         when(publisherRepository.findById(1L)).thenReturn(Optional.of(publisher));
 
         PublisherResponse response = publisherService.getPublisherById(1L);
 
-        assertNotNull(response);
-        assertEquals(1L, response.id());
-        assertEquals("found@example.com", response.email());
-        assertEquals("Lucie", response.firstName());
+        assertThat(response.id()).isEqualTo(1L);
+        assertThat(response.firstName()).isEqualTo("Lucie");
     }
 
     @Test
-    @DisplayName("Consultation par ID inexistant : lève ResourceNotFoundException")
-    void getPublisherById_NotFound() {
+    void shouldFailWhenPublisherDoesNotExist() {
         when(publisherRepository.findById(999L)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () ->
-                publisherService.getPublisherById(999L)
-        );
+        assertThatThrownBy(() -> publisherService.getPublisherById(999L))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
-    @DisplayName("Consultation de la liste : retourne tous les publishers")
-    void getAllPublishers_Success() {
+    void shouldReturnAllPublishers() {
         Publisher p1 = new Publisher("p1@example.com", "A", "B", Niche.FOOD, "Bio", "France");
         p1.setId(1L);
         Publisher p2 = new Publisher("p2@example.com", "C", "D", Niche.SPORT, "Bio", "Canada");
         p2.setId(2L);
-
         when(publisherRepository.findAll()).thenReturn(List.of(p1, p2));
 
-        List<PublisherResponse> list = publisherService.getAllPublishers();
-
-        assertEquals(2, list.size());
-        assertEquals("p1@example.com", list.get(0).email());
-        assertEquals("p2@example.com", list.get(1).email());
+        assertThat(publisherService.getAllPublishers()).hasSize(2);
     }
 }

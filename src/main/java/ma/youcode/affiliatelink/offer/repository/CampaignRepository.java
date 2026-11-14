@@ -19,5 +19,5 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     @Query("SELECT c FROM Campaign c WHERE c.offre.advertiserId = :advertiserId AND c.status = :status")
     List<Campaign> findActiveCampaignsByAdvertiserId(@Param("advertiserId") Long advertiserId,
-                                                    @Param("status") CampaignStatus status);
+                                                    @Param("status") CampaignStatus status);                                                                     
 }

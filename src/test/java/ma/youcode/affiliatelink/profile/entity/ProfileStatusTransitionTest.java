@@ -4,122 +4,96 @@ import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionExceptio
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Tests unitaires des règles métier portées par l'entité Profile.
- * Vérifie le strict respect du diagramme d'états :
- * - PENDING -> ACTIVE (Autorisé)
- * - ACTIVE -> SUSPENDED (Autorisé)
- * - SUSPENDED -> ACTIVE (Autorisé)
- * - Tout autre cas -> IllegalStatusTransitionException
- */
 class ProfileStatusTransitionTest {
 
-    // Sous-classe concrète pour tester la classe abstraite Profile
     private static class TestProfile extends Profile {
-        public TestProfile(String email) {
+        TestProfile(String email) {
             super(email);
         }
     }
 
     @Test
-    @DisplayName("Nouveau profil : statut initial doit être PENDING et createdAt non null")
-    void shouldInitializeWithPendingStatus() {
+    @DisplayName("Un profil créé a le statut PENDING")
+    void shouldInitializeNewProfileWithPendingStatus() {
+        // Given / When
         TestProfile profile = new TestProfile("test@domain.com");
 
-        assertEquals(ProfileStatus.PENDING, profile.getStatus());
-        assertNotNull(profile.getCreatedAt());
+        // Then
+        assertThat(profile.getStatus()).isEqualTo(ProfileStatus.PENDING);
+        assertThat(profile.getCreatedAt()).isNotNull();
+    }
+
+    @ParameterizedTest(name = "transition autorisée {0} -> {1}")
+    @CsvSource({
+            "PENDING, ACTIVE",
+            "ACTIVE, SUSPENDED",
+            "SUSPENDED, ACTIVE"
+    })
+    void shouldAllowLegalProfileStatusTransitions(ProfileStatus from, ProfileStatus to) {
+        // Given
+        TestProfile profile = profileInStatus(from);
+
+        // When
+        profile.changeStatus(to);
+
+        // Then
+        assertThat(profile.getStatus()).isEqualTo(to);
+    }
+
+    @ParameterizedTest(name = "transition interdite {0} -> {1}")
+    @CsvSource({
+            "PENDING, PENDING",
+            "PENDING, SUSPENDED",
+            "ACTIVE, ACTIVE",
+            "ACTIVE, PENDING",
+            "SUSPENDED, SUSPENDED",
+            "SUSPENDED, PENDING"
+    })
+    void shouldRejectIllegalProfileStatusTransitions(ProfileStatus from, ProfileStatus to) {
+        // Given
+        TestProfile profile = profileInStatus(from);
+
+        // When / Then
+        assertThatThrownBy(() -> profile.changeStatus(to))
+                .isInstanceOf(IllegalStatusTransitionException.class)
+                .hasMessageContaining("Transition de statut interdite");
+        assertThat(profile.getStatus()).isEqualTo(from);
     }
 
     @Test
-    @DisplayName("Transition autorisée : PENDING vers ACTIVE")
-    void shouldAllowPendingToActive() {
+    @DisplayName("Une transition vers un statut null est interdite")
+    void shouldRejectNullTargetStatus() {
         TestProfile profile = new TestProfile("test@domain.com");
 
+        assertThatThrownBy(() -> profile.changeStatus(null))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProfileStatus.class)
+    void shouldKeepCurrentStatusWhenTransitionIsRejected(ProfileStatus current) {
+        TestProfile profile = profileInStatus(current);
+
+        assertThatThrownBy(() -> profile.changeStatus(null))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+        assertThat(profile.getStatus()).isEqualTo(current);
+    }
+
+    private static TestProfile profileInStatus(ProfileStatus status) {
+        TestProfile profile = new TestProfile("test@domain.com");
+        if (status == ProfileStatus.PENDING) {
+            return profile;
+        }
         profile.changeStatus(ProfileStatus.ACTIVE);
-
-        assertEquals(ProfileStatus.ACTIVE, profile.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition autorisée : ACTIVE vers SUSPENDED")
-    void shouldAllowActiveToSuspended() {
-        TestProfile profile = new TestProfile("test@domain.com");
-        profile.changeStatus(ProfileStatus.ACTIVE);
-
-        profile.changeStatus(ProfileStatus.SUSPENDED);
-
-        assertEquals(ProfileStatus.SUSPENDED, profile.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition autorisée : SUSPENDED vers ACTIVE")
-    void shouldAllowSuspendedToActive() {
-        TestProfile profile = new TestProfile("test@domain.com");
-        profile.changeStatus(ProfileStatus.ACTIVE);
-        profile.changeStatus(ProfileStatus.SUSPENDED);
-
-        profile.changeStatus(ProfileStatus.ACTIVE);
-
-        assertEquals(ProfileStatus.ACTIVE, profile.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition interdite : PENDING vers SUSPENDED")
-    void shouldRejectPendingToSuspended() {
-        TestProfile profile = new TestProfile("test@domain.com");
-
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                profile.changeStatus(ProfileStatus.SUSPENDED)
-        );
-    }
-
-    @Test
-    @DisplayName("Transition interdite : ACTIVE vers PENDING")
-    void shouldRejectActiveToPending() {
-        TestProfile profile = new TestProfile("test@domain.com");
-        profile.changeStatus(ProfileStatus.ACTIVE);
-
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                profile.changeStatus(ProfileStatus.PENDING)
-        );
-    }
-
-    @Test
-    @DisplayName("Transition interdite : SUSPENDED vers PENDING")
-    void shouldRejectSuspendedToPending() {
-        TestProfile profile = new TestProfile("test@domain.com");
-        profile.changeStatus(ProfileStatus.ACTIVE);
-        profile.changeStatus(ProfileStatus.SUSPENDED);
-
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                profile.changeStatus(ProfileStatus.PENDING)
-        );
-    }
-
-    @Test
-    @DisplayName("Transition vers le même statut : interdite (ACTIVE vers ACTIVE)")
-    void shouldRejectSameStatusTransition() {
-        TestProfile profile = new TestProfile("test@domain.com");
-        profile.changeStatus(ProfileStatus.ACTIVE);
-
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                profile.changeStatus(ProfileStatus.ACTIVE)
-        );
-    }
-
-    @Test
-    @DisplayName("Transition avec statut null : interdite")
-    void shouldRejectNullStatusTransition() {
-        TestProfile profile = new TestProfile("test@domain.com");
-
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                profile.changeStatus(null)
-        );
+        if (status == ProfileStatus.SUSPENDED) {
+            profile.changeStatus(ProfileStatus.SUSPENDED);
+        }
+        return profile;
     }
 }

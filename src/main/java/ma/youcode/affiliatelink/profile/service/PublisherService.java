@@ -15,4 +15,5 @@ public interface PublisherService {
     PublisherResponse getPublisherById(Long id);
 
     List<PublisherResponse> getAllPublishers();
+
 }

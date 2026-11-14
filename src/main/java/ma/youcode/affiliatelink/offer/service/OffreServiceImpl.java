@@ -1,7 +1,5 @@
 package ma.youcode.affiliatelink.offer.service;
 
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.Predicate;
 import ma.youcode.affiliatelink.common.Niche;
 import ma.youcode.affiliatelink.common.exception.BusinessRuleViolationException;
 import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
@@ -13,19 +11,17 @@ import ma.youcode.affiliatelink.offer.entity.Offre;
 import ma.youcode.affiliatelink.offer.entity.Tag;
 import ma.youcode.affiliatelink.offer.mapper.OffreMapper;
 import ma.youcode.affiliatelink.offer.repository.OffreRepository;
+import ma.youcode.affiliatelink.offer.repository.OffreSpecifications;
 import ma.youcode.affiliatelink.offer.repository.TagRepository;
 import ma.youcode.affiliatelink.profile.ProfileApi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -118,31 +114,9 @@ public class OffreServiceImpl implements OffreService {
         log.debug("Recherche d'offres avec critères : niche={}, advertiserId={}, tag={}, keyword={}",
                 niche, advertiserId, tag, keyword);
 
-        Specification<Offre> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-
-            if (niche != null) {
-                predicates.add(cb.equal(root.get("niche"), niche));
-            }
-            if (advertiserId != null) {
-                predicates.add(cb.equal(root.get("advertiserId"), advertiserId));
-            }
-            if (keyword != null && !keyword.isBlank()) {
-                predicates.add(cb.like(cb.lower(root.get("title")), "%" + keyword.trim().toLowerCase() + "%"));
-            }
-            if (tag != null && !tag.isBlank()) {
-                Join<Offre, Tag> tagsJoin = root.join("tags");
-                predicates.add(cb.equal(cb.lower(tagsJoin.get("name")), tag.trim().toLowerCase()));
-            }
-
-            if (query != null) {
-                query.distinct(true);
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        return offreRepository.findAll(spec, pageable).map(offreMapper::toResponse);
+        return offreRepository
+                .findAll(OffreSpecifications.withCriteria(niche, advertiserId, tag, keyword), pageable)
+                .map(offreMapper::toResponse);
     }
 
     private Set<Tag> resolveTags(Set<String> tagNames) {

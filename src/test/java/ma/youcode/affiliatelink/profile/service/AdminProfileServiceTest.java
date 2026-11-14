@@ -19,9 +19,10 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,63 +43,54 @@ class AdminProfileServiceTest {
     }
 
     @Test
-    @DisplayName("Validation admin : passage réussi de PENDING à ACTIVE")
-    void updateProfileStatus_PendingToActive_Success() {
+    @DisplayName("L'activation d'un compte ne publie aucun événement ProfileSuspended")
+    void shouldNotPublishEventWhenProfileIsActivated() {
         Profile profile = new Publisher("user@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
         profile.setId(1L);
-
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(profileRepository.save(any(Profile.class))).thenReturn(profile);
 
-        UpdateProfileStatusRequest request = new UpdateProfileStatusRequest(ProfileStatus.ACTIVE);
-        adminProfileService.updateProfileStatus(1L, request);
+        adminProfileService.updateProfileStatus(1L, new UpdateProfileStatusRequest(ProfileStatus.ACTIVE));
 
-        assertEquals(ProfileStatus.ACTIVE, profile.getStatus());
-        verify(profileRepository).save(profile);
+        assertThat(profile.getStatus()).isEqualTo(ProfileStatus.ACTIVE);
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
-    @DisplayName("Suspension admin : passage de ACTIVE à SUSPENDED et publication de l'événement ProfileSuspended")
-    void updateProfileStatus_ActiveToSuspended_SuccessAndPublishEvent() {
+    @DisplayName("La suspension d'un compte publie l'événement ProfileSuspended")
+    void shouldPublishProfileSuspendedWhenAccountIsSuspended() {
         Profile profile = new Publisher("user@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
         profile.setId(1L);
         profile.changeStatus(ProfileStatus.ACTIVE);
-
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(profileRepository.save(any(Profile.class))).thenReturn(profile);
 
-        UpdateProfileStatusRequest request = new UpdateProfileStatusRequest(ProfileStatus.SUSPENDED);
-        adminProfileService.updateProfileStatus(1L, request);
+        adminProfileService.updateProfileStatus(1L, new UpdateProfileStatusRequest(ProfileStatus.SUSPENDED));
 
-        assertEquals(ProfileStatus.SUSPENDED, profile.getStatus());
-        verify(profileRepository).save(profile);
+        assertThat(profile.getStatus()).isEqualTo(ProfileStatus.SUSPENDED);
         verify(eventPublisher).publishEvent(new ProfileSuspended(1L));
     }
 
     @Test
-    @DisplayName("Transition illégale : PENDING vers SUSPENDED lève IllegalStatusTransitionException")
-    void updateProfileStatus_IllegalTransition_ShouldThrowException() {
+    void shouldRejectIllegalStatusTransition() {
         Profile profile = new Publisher("user@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
         profile.setId(1L);
-
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
 
-        UpdateProfileStatusRequest request = new UpdateProfileStatusRequest(ProfileStatus.SUSPENDED);
+        assertThatThrownBy(() -> adminProfileService.updateProfileStatus(
+                1L, new UpdateProfileStatusRequest(ProfileStatus.SUSPENDED)
+        )).isInstanceOf(IllegalStatusTransitionException.class);
 
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                adminProfileService.updateProfileStatus(1L, request)
-        );
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
-    @DisplayName("Profil inexistant : lève ResourceNotFoundException")
-    void updateProfileStatus_NotFound_ShouldThrowException() {
+    @DisplayName("Un profil inexistant lève une ResourceNotFoundException")
+    void shouldFailWhenProfileDoesNotExist() {
         when(profileRepository.findById(999L)).thenReturn(Optional.empty());
 
-        UpdateProfileStatusRequest request = new UpdateProfileStatusRequest(ProfileStatus.ACTIVE);
-
-        assertThrows(ResourceNotFoundException.class, () ->
-                adminProfileService.updateProfileStatus(999L, request)
-        );
+        assertThatThrownBy(() -> adminProfileService.updateProfileStatus(
+                999L, new UpdateProfileStatusRequest(ProfileStatus.ACTIVE)
+        )).isInstanceOf(ResourceNotFoundException.class);
     }
 }

@@ -5,167 +5,120 @@ import ma.youcode.affiliatelink.common.exception.BusinessRuleViolationException;
 import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Tests unitaires des règles métier et des transitions de statut des campagnes.
- *
- * Spécifications du brief :
- * - Créée en DRAFT.
- * - Transitions autorisées :
- *     * DRAFT -> ACTIVE
- *     * ACTIVE -> PAUSED, ENDED
- *     * PAUSED -> ACTIVE, ENDED
- *     * ENDED -> aucune
- * - Une campagne dont la date de fin est dépassée ne peut pas être activée.
- * - Budget strictement positif.
- * - Date de fin postérieure à la date de début.
- */
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 class CampaignStatusTransitionTest {
 
-    private Campaign createValidCampaign(LocalDate start, LocalDate end) {
+    @Test
+    @DisplayName("Une campagne est créée au statut DRAFT")
+    void shouldInitializeCampaignAsDraft() {
+        Campaign campaign = validCampaign();
+
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+    }
+
+    @ParameterizedTest(name = "transition autorisée {0} -> {1}")
+    @CsvSource({
+            "DRAFT, ACTIVE",
+            "ACTIVE, PAUSED",
+            "ACTIVE, ENDED",
+            "PAUSED, ACTIVE",
+            "PAUSED, ENDED"
+    })
+    void shouldAllowLegalCampaignStatusTransitions(CampaignStatus from, CampaignStatus to) {
+        Campaign campaign = campaignInStatus(from);
+
+        campaign.changeStatus(to);
+
+        assertThat(campaign.getStatus()).isEqualTo(to);
+    }
+
+    @ParameterizedTest(name = "transition interdite {0} -> {1}")
+    @MethodSource("forbiddenTransitions")
+    void shouldRejectIllegalCampaignStatusTransitions(CampaignStatus from, CampaignStatus to) {
+        Campaign campaign = campaignInStatus(from);
+
+        assertThatThrownBy(() -> campaign.changeStatus(to))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+        assertThat(campaign.getStatus()).isEqualTo(from);
+    }
+
+    static Stream<Arguments> forbiddenTransitions() {
+        return Stream.of(
+                Arguments.of(CampaignStatus.DRAFT, CampaignStatus.DRAFT),
+                Arguments.of(CampaignStatus.DRAFT, CampaignStatus.PAUSED),
+                Arguments.of(CampaignStatus.DRAFT, CampaignStatus.ENDED),
+                Arguments.of(CampaignStatus.ACTIVE, CampaignStatus.ACTIVE),
+                Arguments.of(CampaignStatus.ACTIVE, CampaignStatus.DRAFT),
+                Arguments.of(CampaignStatus.PAUSED, CampaignStatus.PAUSED),
+                Arguments.of(CampaignStatus.PAUSED, CampaignStatus.DRAFT),
+                Arguments.of(CampaignStatus.ENDED, CampaignStatus.DRAFT),
+                Arguments.of(CampaignStatus.ENDED, CampaignStatus.ACTIVE),
+                Arguments.of(CampaignStatus.ENDED, CampaignStatus.PAUSED),
+                Arguments.of(CampaignStatus.ENDED, CampaignStatus.ENDED)
+        );
+    }
+
+    @Test
+    @DisplayName("Une campagne dont la date de fin est dépassée ne peut pas être activée")
+    void shouldRejectActivationWhenEndDateIsPast() {
+        Campaign campaign = validCampaign();
+        campaign.setEndDate(LocalDate.now().minusDays(1));
+
+        assertThatThrownBy(() -> campaign.changeStatus(CampaignStatus.ACTIVE))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("date de fin est dépassée");
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+    }
+
+    @Test
+    @DisplayName("Une transition vers un statut null est interdite")
+    void shouldRejectNullTargetStatus() {
+        Campaign campaign = validCampaign();
+
+        assertThatThrownBy(() -> campaign.changeStatus(null))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+    }
+
+    private static Campaign validCampaign() {
         Offre offre = new Offre(1L, "Offre Test", "Desc", "https://landing.com", Niche.TECH);
         return new Campaign(
                 offre,
                 "Campagne Black Friday",
-                start,
-                end,
+                LocalDate.now(),
+                LocalDate.now().plusDays(30),
                 new BigDecimal("1000.00"),
                 PayoutModel.CPC,
                 new BigDecimal("0.50")
         );
     }
 
-    @Test
-    @DisplayName("Statut initial : une campagne doit être créée en DRAFT")
-    void shouldInitializeWithDraftStatus() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        assertEquals(CampaignStatus.DRAFT, campaign.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition autorisée : DRAFT vers ACTIVE")
-    void shouldAllowDraftToActive() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        campaign.changeStatus(CampaignStatus.ACTIVE);
-        assertEquals(CampaignStatus.ACTIVE, campaign.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition autorisée : ACTIVE vers PAUSED")
-    void shouldAllowActiveToPaused() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        campaign.changeStatus(CampaignStatus.ACTIVE);
-        campaign.changeStatus(CampaignStatus.PAUSED);
-        assertEquals(CampaignStatus.PAUSED, campaign.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition autorisée : ACTIVE vers ENDED")
-    void shouldAllowActiveToEnded() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        campaign.changeStatus(CampaignStatus.ACTIVE);
-        campaign.changeStatus(CampaignStatus.ENDED);
-        assertEquals(CampaignStatus.ENDED, campaign.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition autorisée : PAUSED vers ACTIVE")
-    void shouldAllowPausedToActive() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        campaign.changeStatus(CampaignStatus.ACTIVE);
-        campaign.changeStatus(CampaignStatus.PAUSED);
-        campaign.changeStatus(CampaignStatus.ACTIVE);
-        assertEquals(CampaignStatus.ACTIVE, campaign.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition autorisée : PAUSED vers ENDED")
-    void shouldAllowPausedToEnded() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        campaign.changeStatus(CampaignStatus.ACTIVE);
-        campaign.changeStatus(CampaignStatus.PAUSED);
-        campaign.changeStatus(CampaignStatus.ENDED);
-        assertEquals(CampaignStatus.ENDED, campaign.getStatus());
-    }
-
-    @Test
-    @DisplayName("Transition interdite : DRAFT vers ENDED lève IllegalStatusTransitionException")
-    void shouldRejectDraftToEnded() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                campaign.changeStatus(CampaignStatus.ENDED)
-        );
-    }
-
-    @Test
-    @DisplayName("Transition interdite : DRAFT vers PAUSED lève IllegalStatusTransitionException")
-    void shouldRejectDraftToPaused() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                campaign.changeStatus(CampaignStatus.PAUSED)
-        );
-    }
-
-    @Test
-    @DisplayName("Transition interdite : ENDED vers tout autre statut")
-    void shouldRejectEndedToAny() {
-        Campaign campaign = createValidCampaign(LocalDate.now(), LocalDate.now().plusDays(30));
-        campaign.changeStatus(CampaignStatus.ACTIVE);
-        campaign.changeStatus(CampaignStatus.ENDED);
-
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                campaign.changeStatus(CampaignStatus.ACTIVE)
-        );
-        assertThrows(IllegalStatusTransitionException.class, () ->
-                campaign.changeStatus(CampaignStatus.PAUSED)
-        );
-    }
-
-    @Test
-    @DisplayName("Règle métier : une campagne dont la date de fin est dépassée ne peut pas être activée")
-    void shouldRejectActivationOfExpiredCampaign() {
-        Campaign campaign = createValidCampaign(LocalDate.now().minusDays(10), LocalDate.now().plusDays(5));
-        // On force la date de fin dans le passé pour tester la règle
-        campaign.setEndDate(LocalDate.now().minusDays(1));
-
-        assertThrows(BusinessRuleViolationException.class, () ->
-                campaign.changeStatus(CampaignStatus.ACTIVE)
-        );
-    }
-
-    @Test
-    @DisplayName("Règle métier : date de fin antérieure ou égale à la date de début rejetée")
-    void shouldRejectInvalidDatesOnCreation() {
-        Offre offre = new Offre(1L, "Offre", "Desc", "https://url.com", Niche.SPORT);
-        assertThrows(BusinessRuleViolationException.class, () ->
-                new Campaign(offre, "C1", LocalDate.now(), LocalDate.now().minusDays(1),
-                        new BigDecimal("100"), PayoutModel.CPC, new BigDecimal("1.00"))
-        );
-    }
-
-    @Test
-    @DisplayName("Règle métier : budget inférieur ou égal à zéro rejeté")
-    void shouldRejectNonPositiveBudget() {
-        Offre offre = new Offre(1L, "Offre", "Desc", "https://url.com", Niche.SPORT);
-        assertThrows(BusinessRuleViolationException.class, () ->
-                new Campaign(offre, "C1", LocalDate.now(), LocalDate.now().plusDays(10),
-                        BigDecimal.ZERO, PayoutModel.CPC, new BigDecimal("1.00"))
-        );
-    }
-
-    @Test
-    @DisplayName("Règle métier : pourcentage CPA_PERCENT supérieur à 100 rejeté")
-    void shouldRejectInvalidPercentage() {
-        Offre offre = new Offre(1L, "Offre", "Desc", "https://url.com", Niche.SPORT);
-        assertThrows(BusinessRuleViolationException.class, () ->
-                new Campaign(offre, "C1", LocalDate.now(), LocalDate.now().plusDays(10),
-                        new BigDecimal("100"), PayoutModel.CPA_PERCENT, new BigDecimal("150"))
-        );
+    private static Campaign campaignInStatus(CampaignStatus status) {
+        Campaign campaign = validCampaign();
+        switch (status) {
+            case DRAFT -> {
+            }
+            case ACTIVE -> campaign.changeStatus(CampaignStatus.ACTIVE);
+            case PAUSED -> {
+                campaign.changeStatus(CampaignStatus.ACTIVE);
+                campaign.changeStatus(CampaignStatus.PAUSED);
+            }
+            case ENDED -> {
+                campaign.changeStatus(CampaignStatus.ACTIVE);
+                campaign.changeStatus(CampaignStatus.ENDED);
+            }
+        }
+        return campaign;
     }
 }

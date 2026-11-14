@@ -1,0 +1,167 @@
+package ma.youcode.affiliatelink.offer.service;
+
+import ma.youcode.affiliatelink.common.Niche;
+import ma.youcode.affiliatelink.common.exception.BusinessRuleViolationException;
+import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
+import ma.youcode.affiliatelink.offer.dto.request.CreateCampaignRequest;
+import ma.youcode.affiliatelink.offer.dto.request.UpdateCampaignStatusRequest;
+import ma.youcode.affiliatelink.offer.dto.response.CampaignResponse;
+import ma.youcode.affiliatelink.offer.entity.Campaign;
+import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
+import ma.youcode.affiliatelink.offer.entity.Offre;
+import ma.youcode.affiliatelink.offer.entity.PayoutModel;
+import ma.youcode.affiliatelink.offer.mapper.CampaignMapper;
+import ma.youcode.affiliatelink.offer.repository.CampaignRepository;
+import ma.youcode.affiliatelink.offer.repository.OffreRepository;
+import ma.youcode.affiliatelink.profile.ProfileApi;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mapstruct.factory.Mappers;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class CampaignServiceTest {
+
+    @Mock
+    private CampaignRepository campaignRepository;
+
+    @Mock
+    private OffreRepository offreRepository;
+
+    @Mock
+    private ProfileApi profileApi;
+
+    private CampaignService campaignService;
+
+    @BeforeEach
+    void setUp() {
+        CampaignMapper campaignMapper = Mappers.getMapper(CampaignMapper.class);
+        campaignService = new CampaignServiceImpl(campaignRepository, offreRepository, campaignMapper, profileApi);
+    }
+
+    @Test
+    @DisplayName("La création d'une campagne est refusée si l'advertiser n'est pas actif")
+    void shouldRejectCampaignWhenAdvertiserIsNotActive() {
+        Offre offre = offre(8L);
+        when(offreRepository.findById(8L)).thenReturn(Optional.of(offre));
+        when(profileApi.isActive(1L)).thenReturn(false);
+
+        assertThatThrownBy(() -> campaignService.createCampaign(8L, createRequest()))
+                .isInstanceOf(BusinessRuleViolationException.class);
+        verify(campaignRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldCreateCampaignInDraftWhenAdvertiserIsActive() {
+        Offre offre = offre(8L);
+        when(offreRepository.findById(8L)).thenReturn(Optional.of(offre));
+        when(profileApi.isActive(1L)).thenReturn(true);
+        when(campaignRepository.save(any(Campaign.class))).thenAnswer(invocation -> {
+            Campaign saved = invocation.getArgument(0);
+            saved.setId(42L);
+            return saved;
+        });
+
+        CampaignResponse response = campaignService.createCampaign(8L, createRequest());
+
+        assertThat(response.status()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(response.id()).isEqualTo(42L);
+    }
+
+    @Test
+    @DisplayName("Activer une campagne met en pause la campagne active de la même offre")
+    void shouldPauseCurrentlyActiveCampaignWhenActivatingAnother() {
+        Offre offre = offre(8L);
+        Campaign current = campaign(offre, 1L);
+        current.changeStatus(CampaignStatus.ACTIVE);
+        Campaign incoming = campaign(offre, 2L);
+        when(campaignRepository.findById(2L)).thenReturn(Optional.of(incoming));
+        when(campaignRepository.findByOffreIdAndStatus(8L, CampaignStatus.ACTIVE))
+                .thenReturn(Optional.of(current));
+
+        campaignService.updateCampaignStatus(2L, new UpdateCampaignStatusRequest(CampaignStatus.ACTIVE));
+
+        assertThat(current.getStatus()).isEqualTo(CampaignStatus.PAUSED);
+        assertThat(incoming.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+        verify(campaignRepository).save(current);
+        verify(campaignRepository).save(incoming);
+    }
+
+    @Test
+    void shouldFailWhenCampaignDoesNotExist() {
+        when(campaignRepository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> campaignService.updateCampaignStatus(
+                404L, new UpdateCampaignStatusRequest(CampaignStatus.ACTIVE)
+        )).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void shouldReturnActiveCampaigns() {
+        Offre offre = offre(8L);
+        Campaign active = campaign(offre, 1L);
+        active.changeStatus(CampaignStatus.ACTIVE);
+        when(campaignRepository.findByStatus(CampaignStatus.ACTIVE)).thenReturn(List.of(active));
+
+        assertThat(campaignService.getActiveCampaigns())
+                .extracting(CampaignResponse::status)
+                .containsExactly(CampaignStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("La suspension d'un advertiser met ses campagnes actives en PAUSED")
+    void shouldPauseActiveCampaignsForAdvertiser() {
+        Offre offre = offre(8L);
+        Campaign active = campaign(offre, 7L);
+        active.changeStatus(CampaignStatus.ACTIVE);
+        when(campaignRepository.findActiveCampaignsByAdvertiserId(1L, CampaignStatus.ACTIVE))
+                .thenReturn(List.of(active));
+
+        campaignService.pauseActiveCampaignsForAdvertiser(1L);
+
+        assertThat(active.getStatus()).isEqualTo(CampaignStatus.PAUSED);
+        verify(campaignRepository).save(active);
+    }
+
+    private static CreateCampaignRequest createRequest() {
+        return new CreateCampaignRequest(
+                "Campagne Noël",
+                LocalDate.now(),
+                LocalDate.now().plusDays(20),
+                new BigDecimal("500"),
+                PayoutModel.CPC,
+                new BigDecimal("0.40")
+        );
+    }
+
+    private static Offre offre(Long id) {
+        Offre offre = new Offre(1L, "Offre", "Desc", "https://landing.com", Niche.TECH);
+        offre.setId(id);
+        return offre;
+    }
+
+    private static Campaign campaign(Offre offre, Long id) {
+        Campaign campaign = new Campaign(
+                offre, "Campagne " + id,
+                LocalDate.now(), LocalDate.now().plusDays(15),
+                new BigDecimal("200"), PayoutModel.CPC, new BigDecimal("0.20")
+        );
+        campaign.setId(id);
+        return campaign;
+    }
+}

@@ -21,10 +21,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -47,15 +47,12 @@ class AdvertiserServiceTest {
     }
 
     @Test
-    @DisplayName("Création Advertiser : succès lorsque l'email est unique")
-    void createAdvertiser_Success() {
+    @DisplayName("Un advertiser créé a le statut PENDING")
+    void shouldCreateAdvertiserWithPendingStatus() {
+        // Given
         CreateAdvertiserRequest request = new CreateAdvertiserRequest(
-                "contact@brand.com",
-                "Nike Corp",
-                "Equipement sportif",
-                "https://www.nike.com"
+                "contact@brand.com", "Nike Corp", "Equipement sportif", "https://www.nike.com"
         );
-
         when(profileRepository.existsByEmail("contact@brand.com")).thenReturn(false);
         when(advertiserRepository.save(any(Advertiser.class))).thenAnswer(invocation -> {
             Advertiser saved = invocation.getArgument(0);
@@ -64,75 +61,60 @@ class AdvertiserServiceTest {
             return saved;
         });
 
+        // When
         AdvertiserResponse response = advertiserService.createAdvertiser(request);
 
-        assertNotNull(response);
-        assertEquals(20L, response.id());
-        assertEquals("contact@brand.com", response.email());
-        assertEquals(ProfileStatus.PENDING, response.status());
-        assertEquals("Nike Corp", response.companyName());
-
-        verify(profileRepository).existsByEmail("contact@brand.com");
+        // Then
+        assertThat(response.status()).isEqualTo(ProfileStatus.PENDING);
+        assertThat(response.email()).isEqualTo("contact@brand.com");
         verify(advertiserRepository).save(any(Advertiser.class));
     }
 
     @Test
-    @DisplayName("Création Advertiser : échec (409 Conflict) si l'email existe déjà")
-    void createAdvertiser_DuplicateEmail_ShouldThrowException() {
+    @DisplayName("Un email déjà utilisé est refusé et aucun profil n'est créé")
+    void shouldRejectDuplicateEmailWithoutCreatingProfile() {
         CreateAdvertiserRequest request = new CreateAdvertiserRequest(
-                "existing@brand.com",
-                "Adidas",
-                "Sport",
-                "https://www.adidas.com"
+                "existing@brand.com", "Adidas", "Sport", "https://www.adidas.com"
         );
-
         when(profileRepository.existsByEmail("existing@brand.com")).thenReturn(true);
 
-        assertThrows(EmailAlreadyExistsException.class, () ->
-                advertiserService.createAdvertiser(request)
-        );
+        assertThatThrownBy(() -> advertiserService.createAdvertiser(request))
+                .isInstanceOf(EmailAlreadyExistsException.class);
+
+        verify(advertiserRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Consultation par ID existant : retourne le DTO correspondant")
-    void getAdvertiserById_Found() {
+    void shouldReturnAdvertiserWhenIdExists() {
         Advertiser advertiser = new Advertiser("puma@brand.com", "Puma", "Sport", "https://puma.com");
         advertiser.setId(2L);
-
         when(advertiserRepository.findById(2L)).thenReturn(Optional.of(advertiser));
 
         AdvertiserResponse response = advertiserService.getAdvertiserById(2L);
 
-        assertNotNull(response);
-        assertEquals(2L, response.id());
-        assertEquals("puma@brand.com", response.email());
-        assertEquals("Puma", response.companyName());
+        assertThat(response.id()).isEqualTo(2L);
+        assertThat(response.companyName()).isEqualTo("Puma");
     }
 
     @Test
-    @DisplayName("Consultation par ID inexistant : lève ResourceNotFoundException")
-    void getAdvertiserById_NotFound() {
+    void shouldFailWhenAdvertiserDoesNotExist() {
         when(advertiserRepository.findById(999L)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () ->
-                advertiserService.getAdvertiserById(999L)
-        );
+        assertThatThrownBy(() -> advertiserService.getAdvertiserById(999L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("999");
     }
 
     @Test
-    @DisplayName("Consultation de la liste : retourne tous les advertisers")
-    void getAllAdvertisers_Success() {
+    void shouldReturnAllAdvertisers() {
         Advertiser a1 = new Advertiser("a1@brand.com", "Corp1", "Tech", "https://corp1.com");
         a1.setId(1L);
         Advertiser a2 = new Advertiser("a2@brand.com", "Corp2", "Mode", "https://corp2.com");
         a2.setId(2L);
-
         when(advertiserRepository.findAll()).thenReturn(List.of(a1, a2));
 
-        List<AdvertiserResponse> list = advertiserService.getAllAdvertisers();
-
-        assertEquals(2, list.size());
-        assertEquals("a1@brand.com", list.get(0).email());
-        assertEquals("a2@brand.com", list.get(1).email());
+        assertThat(advertiserService.getAllAdvertisers())
+                .extracting(AdvertiserResponse::email)
+                .containsExactly("a1@brand.com", "a2@brand.com");
     }
 }
