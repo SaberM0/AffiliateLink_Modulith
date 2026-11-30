@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.PublishedEvents;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ApplicationModuleTest
@@ -26,15 +28,23 @@ class ProfileModuleIT extends PostgresContainerSupport {
     @Test
     @DisplayName("La suspension publie ProfileSuspended ; l'activation n'en publie aucun")
     void shouldPublishProfileSuspendedOnlyOnSuspension(PublishedEvents events) {
-        Advertiser advertiser = new Advertiser("module.adv@test.com", "Module Brand", "Tech", "https://module.com");
+        // Given
+        Advertiser advertiser = new Advertiser(
+                "module-" + UUID.randomUUID() + "@test.com",
+                "Module Brand", "Tech", "https://module.com"
+        );
         advertiser = advertiserRepository.save(advertiser);
 
+        // When
         adminProfileService.updateProfileStatus(advertiser.getId(), new UpdateProfileStatusRequest(ProfileStatus.ACTIVE));
 
+        // Then
         assertThat(events.ofType(ProfileSuspended.class)).isEmpty();
 
+        // When
         adminProfileService.updateProfileStatus(advertiser.getId(), new UpdateProfileStatusRequest(ProfileStatus.SUSPENDED));
 
+        // Then
         assertThat(events.ofType(ProfileSuspended.class))
                 .extracting(ProfileSuspended::profileId)
                 .containsExactly(advertiser.getId());

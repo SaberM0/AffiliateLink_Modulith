@@ -32,11 +32,13 @@ class AdvertiserRegistrationIT extends PostgresContainerSupport {
     @Test
     @DisplayName("Inscription d'un advertiser puis consultation de son profil")
     void shouldRegisterAdvertiserThenConsultProfile() throws Exception {
+        // Given
         String email = "adv-" + UUID.randomUUID() + "@brand.com";
         CreateAdvertiserRequest request = new CreateAdvertiserRequest(
                 email, "Brand Consult", "Tech", "https://brand-consult.com"
         );
 
+        // When
         MvcResult created = mockMvc.perform(post("/api/advertisers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -47,6 +49,7 @@ class AdvertiserRegistrationIT extends PostgresContainerSupport {
 
         Long id = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
 
+        // Then
         mockMvc.perform(get("/api/advertisers/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
@@ -57,21 +60,24 @@ class AdvertiserRegistrationIT extends PostgresContainerSupport {
     @Test
     @DisplayName("Double inscription avec le même email est refusée (409) sans second profil")
     void shouldRejectSecondRegistrationWithSameEmail() throws Exception {
+        // Given
         String email = "dup-" + UUID.randomUUID() + "@brand.com";
         CreateAdvertiserRequest request = new CreateAdvertiserRequest(
                 email, "Brand Dup", "Mode", "https://brand-dup.com"
         );
-
         mockMvc.perform(post("/api/advertisers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated());
 
+        // When / Then
         mockMvc.perform(post("/api/advertisers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
-                .andExpect(jsonPath("$.detail").exists());
+                .andExpect(jsonPath("$.title").value("Conflict"))
+                .andExpect(jsonPath("$.detail").exists())
+                .andExpect(jsonPath("$.instance").value("/api/advertisers"));
     }
 }

@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: affiliatelink-postgres
+    container_name: affiliatelink_modulith
     environment:
       POSTGRES_DB: affiliatelink
       POSTGRES_USER: affiliatelink
@@ -12,9 +12,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U affiliatelink -d affiliatelink"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+
 
   sonarqube:
     image: sonarqube:lts-community

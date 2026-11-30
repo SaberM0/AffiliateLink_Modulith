@@ -13,12 +13,12 @@ import ma.youcode.affiliatelink.support.PostgresContainerSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -33,15 +33,17 @@ class OfferModuleIT extends PostgresContainerSupport {
     @Autowired
     private CampaignRepository campaignRepository;
 
-    @MockitoBean
+    @MockBean
     private ProfileApi profileApi;
 
     @Test
     @DisplayName("Le module offer écoute ProfileSuspended et met les campagnes actives en PAUSED")
     void shouldPauseActiveCampaignsWhenProfileSuspendedIsReceived(Scenario scenario) {
+        // Given
+        long advertiserId = ThreadLocalRandom.current().nextLong(100_000L, 999_999L);
         when(profileApi.isActive(anyLong())).thenReturn(true);
 
-        Offre offre = offreRepository.save(new Offre(55L, "Offre Module", "Desc", "https://module.com", Niche.TECH));
+        Offre offre = offreRepository.save(new Offre(advertiserId, "Offre Module", "Desc", "https://module.com", Niche.TECH));
         Campaign campaign = new Campaign(
                 offre, "Campagne écoutée",
                 LocalDate.now(), LocalDate.now().plusDays(20),
@@ -50,7 +52,8 @@ class OfferModuleIT extends PostgresContainerSupport {
         campaign.changeStatus(CampaignStatus.ACTIVE);
         Campaign saved = campaignRepository.save(campaign);
 
-        scenario.publish(new ProfileSuspended(55L))
+        // When / Then
+        scenario.publish(new ProfileSuspended(advertiserId))
                 .andWaitForStateChange(() -> campaignRepository.findById(saved.getId())
                         .map(Campaign::getStatus)
                         .orElse(null))

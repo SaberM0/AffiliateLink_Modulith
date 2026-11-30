@@ -1,32 +1,32 @@
 package ma.youcode.affiliatelink.support;
 
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 
-/**
- * Conteneur PostgreSQL partagé pour tous les tests qui démarrent Spring ou une base.
- */
+@SuppressWarnings("resource")
 public abstract class PostgresContainerSupport {
 
+    // 1. @ServiceConnection wires the DB URL, User, and Password automatically
+    @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withDatabaseName("affiliatelink")
+            .withDatabaseName("affiliatelink_modulith")
             .withUsername("affiliatelink")
-            .withPassword("affiliatelink");
+            .withPassword("affiliatelink")
+            .waitingFor(Wait.forListeningPort()); // Ensures the DB is fully ready
 
+    // 2. Since we removed @Testcontainers, we MUST start it manually here.
+    // This runs exactly once when the first test class loads.
     static {
         POSTGRES.start();
     }
 
+    // 3. Extra safety: Tell HikariCP to retire connections quickly so it doesn't 
+    // hold onto dead connections between test classes.
     @DynamicPropertySource
-    static void registerDatasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
-        registry.add("spring.docker.compose.enabled", () -> "false");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
-        registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("spring.jpa.properties.hibernate.dialect", () -> "org.hibernate.dialect.PostgreSQLDialect");
+    static void registerHikariProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.hikari.max-lifetime", () -> 10000);
     }
 }

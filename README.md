@@ -108,12 +108,32 @@ docker compose up -d
 mvn spring-boot:run
 ```
 
-### 2. Exécuter l'ensemble des tests automatisés
+### 2. Exécuter la suite complète de tests et vérifications (Brief 4)
+
+#### Tests unitaires uniquement (sans Docker) :
 ```bash
 mvn clean test
 ```
-**69 tests** s'exécutent avec succès, incluant :
-- Le test de conformité architecturale Spring Modulith (`verify()`).
-- Les tests unitaires des services et entités avec Mockito.
-- Les tests d'intégration complets avec MockMvc couvrant les modules `profile` et `offer`.
-- Le test d'écouteur asynchrone d'événement et de concurrence atomique.
+
+#### Suite complète (`*Test` + `*IT` avec Testcontainers + rapport JaCoCo >= 60%) :
+Assurez-vous que **Docker** est démarré, puis exécutez :
+```bash
+mvn clean verify
+```
+
+Niveaux de tests inclus :
+- **Unitaires (`*Test`)** : entités (transitions paramétrées `@ParameterizedTest`, règles de rémunération, tags), services avec Mockito et API publiques (`ProfileApiImpl`, `OfferApiImpl`, `ProfileSuspendedListener`).
+- **Repository (`*RepositoryIT`)** : `@DataJpaTest` + PostgreSQL Testcontainers (JPQL, JPA Specifications, pagination/tri, contraintes d'unicité).
+- **Contrôleurs (`*ControllerIT`)** : `@WebMvcTest` + `@MockitoBean` pour chacun des 5 contrôleurs (`201`/`204`, `400`, `404`, `409` avec `ProblemDetail` RFC 7807).
+- **Modules (`ModularityArchitectureTest`, `ProfileModuleIT`, `OfferModuleIT`)** : `ApplicationModules.verify()` et `@ApplicationModuleTest` pour l'émission/écoute de `ProfileSuspended`.
+- **Intégration complète (`it/*IT`)** : `@SpringBootTest` + `MockMvc` + Testcontainers sans mock (`AdvertiserRegistrationIT`, `CampaignLifecycleIT`, `OffreSearchIT`, `AdvertiserSuspensionIT`).
+
+#### Analyse qualité SonarQube (Docker) :
+```bash
+docker compose --profile sonar up -d sonarqube
+mvn sonar:sonar -Dsonar.token=<VOTRE_TOKEN>
+```
+
+sonarQ :
+mvn clean verify sonar:sonar "-Dsonar.host.url=http://localhost:9000" "-Dsonar.login=sqa_e71b44acd8458d37732f2931e5d51afe2cf6e6c3"
+
