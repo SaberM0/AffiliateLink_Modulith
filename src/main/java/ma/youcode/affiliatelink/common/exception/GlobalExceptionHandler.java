@@ -7,6 +7,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -106,6 +110,38 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problem(
                 HttpStatus.CONFLICT,
                 ex.getMessage(),
+                request
+        ));
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> handleAuthenticationException(
+            AuthenticationException ex,
+            HttpServletRequest request) {
+        log.warn("Échec d'authentification sur {}", request.getRequestURI());
+        String detail;
+        if (ex instanceof DisabledException) {
+            detail = "Votre compte n'est pas actif.";
+        } else if (ex instanceof BadCredentialsException) {
+            detail = "Email ou mot de passe incorrect.";
+        } else {
+            detail = ex.getMessage() != null ? ex.getMessage() : "Authentification requise ou token invalide.";
+        }
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem(
+                HttpStatus.UNAUTHORIZED,
+                detail,
+                request
+        ));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDeniedException(
+            AccessDeniedException ex,
+            HttpServletRequest request) {
+        log.warn("Accès refusé sur {}", request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(problem(
+                HttpStatus.FORBIDDEN,
+                "Vous n'avez pas les permissions nécessaires pour effectuer cette action.",
                 request
         ));
     }

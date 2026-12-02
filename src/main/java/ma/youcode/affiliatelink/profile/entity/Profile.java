@@ -1,6 +1,5 @@
 package ma.youcode.affiliatelink.profile.entity;
 
-import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,25 +11,14 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import ma.youcode.affiliatelink.common.Role;
+import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionException;
 
 import java.time.Instant;
 import java.util.Objects;
 
 /**
  * Entité abstraite représentant le profil de base commun sur la plateforme AffiliateLink.
- * 
- * Choix d'architecture et annotations clés :
- * - @Inheritance(strategy = InheritanceType.JOINED) :
- *   Stratégie d'héritage JPA où la table mère 'profile_profiles' contient les colonnes communes (id, email, status, created_at),
- *   et chaque classe fille ('profile_publishers', 'profile_advertisers') possède sa propre table reliée par clé primaire/étrangère.
- * 
- * Règles métier portées par l'entité :
- * - Tout nouveau compte démarre au statut 'PENDING'.
- * - Transitions autorisées uniquement :
- *     * PENDING -> ACTIVE (Validation admin)
- *     * ACTIVE -> SUSPENDED (Suspension admin)
- *     * SUSPENDED -> ACTIVE (Réactivation admin)
- * - Toute autre tentative lève une 'IllegalStatusTransitionException'.
  */
 @Entity
 @Table(name = "profile_profiles")
@@ -44,6 +32,13 @@ public abstract class Profile {
     @Column(name = "email", nullable = false, unique = true, length = 255)
     private String email;
 
+    @Column(name = "password", nullable = false, length = 255)
+    private String password;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false, length = 50)
+    private Role role;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 50)
     private ProfileStatus status;
@@ -51,20 +46,16 @@ public abstract class Profile {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    /**
-     * Constructeur protégé pour JPA.
-     */
     protected Profile() {
         this.status = ProfileStatus.PENDING;
         this.createdAt = Instant.now();
     }
 
-    /**
-     * Constructeur pour initialiser un profil avec son email.
-     */
-    protected Profile(String email) {
+    protected Profile(String email, String password, Role role) {
         this();
         this.email = email;
+        this.password = password;
+        this.role = role;
     }
 
     @PrePersist
@@ -79,13 +70,9 @@ public abstract class Profile {
 
     /**
      * Règle métier : validation et application de la transition de statut.
-     * Cette méthode garantit l'intégrité de la machine à états :
-     * 1. PENDING -> ACTIVE
-     * 2. ACTIVE -> SUSPENDED
-     * 3. SUSPENDED -> ACTIVE
-     *
-     * @param targetStatus Le statut cible souhaité.
-     * @throws IllegalStatusTransitionException si la transition demandée n'est pas autorisée.
+     * - PENDING -> ACTIVE
+     * - ACTIVE -> SUSPENDED
+     * - SUSPENDED -> ACTIVE
      */
     public void changeStatus(ProfileStatus targetStatus) {
         if (targetStatus == null) {
@@ -108,7 +95,6 @@ public abstract class Profile {
         this.status = targetStatus;
     }
 
-    // Getters et Setters
     public Long getId() {
         return id;
     }
@@ -123,6 +109,22 @@ public abstract class Profile {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public void setRole(Role role) {
+        this.role = role;
     }
 
     public ProfileStatus getStatus() {

@@ -6,13 +6,10 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import ma.youcode.affiliatelink.common.Niche;
+import ma.youcode.affiliatelink.common.Role;
 
 /**
  * Entité représentant un Éditeur / Affilié (Publisher) sur la plateforme.
- * 
- * Hérite de Profile avec la stratégie JOINED :
- * - Ses attributs spécifiques sont stockés dans la table 'profile_publishers'.
- * - Sa clé primaire partage la même valeur que celle de 'profile_profiles'.
  */
 @Entity
 @Table(name = "profile_publishers")
@@ -34,19 +31,17 @@ public class Publisher extends Profile {
     @Column(name = "country", nullable = false, length = 100)
     private String country;
 
-    /**
-     * Constructeur sans arguments requis par JPA.
-     */
     public Publisher() {
         super();
+        setRole(Role.PUBLISHER);
     }
 
-    /**
-     * Constructeur complet pour créer un nouveau Publisher.
-     * Le statut initial sera PENDING et createdAt sera initialisé automatiquement via la classe parente.
-     */
     public Publisher(String email, String firstName, String lastName, Niche niche, String bio, String country) {
-        super(email);
+        this(email, "", firstName, lastName, niche, bio, country);
+    }
+
+    public Publisher(String email, String password, String firstName, String lastName, Niche niche, String bio, String country) {
+        super(email, password, Role.PUBLISHER);
         this.firstName = firstName;
         this.lastName = lastName;
         this.niche = niche;
@@ -54,7 +49,6 @@ public class Publisher extends Profile {
         this.country = country;
     }
 
-    // Getters et Setters
     public String getFirstName() {
         return firstName;
     }

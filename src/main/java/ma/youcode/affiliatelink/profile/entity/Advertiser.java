@@ -3,13 +3,10 @@ package ma.youcode.affiliatelink.profile.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import ma.youcode.affiliatelink.common.Role;
 
 /**
  * Entité représentant un Annonceur / Marque (Advertiser) sur la plateforme.
- * 
- * Hérite de Profile avec la stratégie JOINED :
- * - Ses attributs spécifiques sont stockés dans la table 'profile_advertisers'.
- * - Sa clé primaire partage la même valeur que celle de 'profile_profiles'.
  */
 @Entity
 @Table(name = "profile_advertisers")
@@ -24,25 +21,22 @@ public class Advertiser extends Profile {
     @Column(name = "website", nullable = false, length = 255)
     private String website;
 
-    /**
-     * Constructeur sans arguments requis par JPA.
-     */
     public Advertiser() {
         super();
+        setRole(Role.ADVERTISER);
     }
 
-    /**
-     * Constructeur complet pour créer un nouvel Advertiser.
-     * Le statut initial sera PENDING et createdAt sera initialisé automatiquement via la classe parente.
-     */
     public Advertiser(String email, String companyName, String sector, String website) {
-        super(email);
+        this(email, "", companyName, sector, website);
+    }
+
+    public Advertiser(String email, String password, String companyName, String sector, String website) {
+        super(email, password, Role.ADVERTISER);
         this.companyName = companyName;
         this.sector = sector;
         this.website = website;
     }
 
-    // Getters et Setters
     public String getCompanyName() {
         return companyName;
     }

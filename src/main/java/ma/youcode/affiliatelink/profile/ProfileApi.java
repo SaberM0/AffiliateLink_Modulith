@@ -1,27 +1,25 @@
 package ma.youcode.affiliatelink.profile;
 
+import ma.youcode.affiliatelink.common.Role;
+
 import java.util.Optional;
 
 /**
  * API publique du module profile, exposée aux autres modules Spring Modulith.
- * Permet de vérifier l'existence et le statut d'un advertiser sans accéder
- * directement aux entités internes du module profile.
  */
 public interface ProfileApi {
 
-    /**
-     * Vérifie qu'un profil existe et que son statut est ACTIVE.
-     *
-     * @param profileId L'identifiant du profil à vérifier.
-     * @return true si le profil existe et est actif, false sinon.
-     */
     boolean isActive(Long profileId);
 
-    /**
-     * Récupère les informations d'un advertiser par son identifiant.
-     *
-     * @param advertiserId L'identifiant de l'advertiser.
-     * @return Un Optional contenant le DTO de l'advertiser si trouvé.
-     */
     Optional<AdvertiserDto> getAdvertiser(Long advertiserId);
+
+    Optional<AuthProfileDto> findAuthProfileByEmail(String email);
+
+    Optional<AuthProfileDto> findAuthProfileById(Long profileId);
+
+    PublisherDto registerPublisher(RegisterPublisherCommand command);
+
+    AdvertiserDto registerAdvertiser(RegisterAdvertiserCommand command);
+
+    void createAdminIfAbsent(String email, String encodedPassword);
 }

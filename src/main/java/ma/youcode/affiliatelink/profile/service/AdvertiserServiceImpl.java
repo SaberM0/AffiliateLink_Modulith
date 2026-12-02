@@ -1,5 +1,6 @@
 package ma.youcode.affiliatelink.profile.service;
 
+import ma.youcode.affiliatelink.common.Role;
 import ma.youcode.affiliatelink.common.exception.EmailAlreadyExistsException;
 import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
 import ma.youcode.affiliatelink.profile.dto.request.CreateAdvertiserRequest;
@@ -10,6 +11,7 @@ import ma.youcode.affiliatelink.profile.repository.AdvertiserRepository;
 import ma.youcode.affiliatelink.profile.repository.ProfileRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,25 +26,30 @@ public class AdvertiserServiceImpl implements AdvertiserService {
     private final AdvertiserRepository advertiserRepository;
     private final ProfileRepository profileRepository;
     private final AdvertiserMapper advertiserMapper;
+    private final PasswordEncoder passwordEncoder;
 
     public AdvertiserServiceImpl(AdvertiserRepository advertiserRepository,
                                  ProfileRepository profileRepository,
-                                 AdvertiserMapper advertiserMapper) {
+                                 AdvertiserMapper advertiserMapper,
+                                 PasswordEncoder passwordEncoder) {
         this.advertiserRepository = advertiserRepository;
         this.profileRepository = profileRepository;
         this.advertiserMapper = advertiserMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     public AdvertiserResponse createAdvertiser(CreateAdvertiserRequest request) {
-        log.info("Création d'un nouvel advertiser avec email : {}", request.email());
+        log.info("Création d'un nouvel advertiser");
 
         if (profileRepository.existsByEmail(request.email())) {
-            log.warn("Tentative de création avec un email déjà existant : {}", request.email());
-            throw new EmailAlreadyExistsException(request.email());
+            log.warn("Tentative de création d'advertiser refusée : email déjà utilisé");
+            throw new EmailAlreadyExistsException();
         }
 
         Advertiser advertiser = advertiserMapper.toEntity(request);
+        advertiser.setPassword(passwordEncoder.encode(request.password()));
+        advertiser.setRole(Role.ADVERTISER);
         Advertiser savedAdvertiser = advertiserRepository.save(advertiser);
 
         log.info("Advertiser créé avec succès, identifiant : {}", savedAdvertiser.getId());

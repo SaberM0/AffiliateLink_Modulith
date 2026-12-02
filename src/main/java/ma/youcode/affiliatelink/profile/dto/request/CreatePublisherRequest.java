@@ -1,20 +1,22 @@
 package ma.youcode.affiliatelink.profile.dto.request;
 
-import ma.youcode.affiliatelink.common.Niche;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import ma.youcode.affiliatelink.common.Niche;
 
 /**
  * DTO d'entrée sous forme de Record pour la création d'un Publisher.
- * Les records garantissent l'immuabilité des données reçues.
- * Les annotations Bean Validation vérifient la validité des champs dès l'entrée de l'API.
  */
 public record CreatePublisherRequest(
         @NotBlank(message = "L'email est obligatoire")
         @Email(message = "Le format de l'email est invalide")
         String email,
+
+        @NotBlank(message = "Le mot de passe est obligatoire")
+        @Size(min = 8, max = 100, message = "Le mot de passe doit contenir entre 8 et 100 caractères")
+        String password,
 
         @NotBlank(message = "Le prénom est obligatoire")
         @Size(max = 100, message = "Le prénom ne peut dépasser 100 caractères")

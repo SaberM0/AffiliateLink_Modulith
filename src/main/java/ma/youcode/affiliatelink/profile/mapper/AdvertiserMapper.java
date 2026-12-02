@@ -12,6 +12,8 @@ import java.util.List;
 public interface AdvertiserMapper {
 
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "password", ignore = true)
+    @Mapping(target = "role", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     Advertiser toEntity(CreateAdvertiserRequest request);
