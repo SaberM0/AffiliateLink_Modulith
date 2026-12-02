@@ -9,11 +9,11 @@ spring:
       lifecycle-management: start-and-stop
       file: docker-compose.yml
 
-  # Configuration de la source de données PostgreSQL
+  # Configuration de la source de données PostgreSQL (valeurs via variables d'environnement en prod)
   datasource:
-    url: jdbc:postgresql://localhost:5432/affiliatelink
-    username: affiliatelink
-    password: affiliatelink
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/affiliatelink}
+    username: ${DB_USERNAME:affiliatelink}
+    password: ${DB_PASSWORD:affiliatelink}
     driver-class-name: org.postgresql.Driver
 
   # Configuration JPA / Hibernate
@@ -34,7 +34,18 @@ spring:
 server:
   port: 8080
 
-# Exigence du brief : Logging avec SLF4J / Logback et écriture dans un fichier
+# Configuration sécurité JWT (aucun secret en dur dans le repository)
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      access-token-expiration-ms: ${JWT_ACCESS_TOKEN_EXPIRATION_MS:900000}
+      refresh-token-expiration-ms: ${JWT_REFRESH_TOKEN_EXPIRATION_MS:604800000}
+    admin:
+      email: ${APP_ADMIN_EMAIL:}
+      password: ${APP_ADMIN_PASSWORD:}
+
+# Logging avec SLF4J / Logback (aucune donnée personnelle dans les logs - loi 09-08)
 logging:
   file:
     name: logs/affiliatelink.log
