@@ -18,15 +18,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 /**
  * Implémentation du service OffreService.
- * Découplage strict : communique avec le module profile UNIQUEMENT via ProfileApi.
+ * Découplage strict : communique avec le module profile UNIQUEMENT via ProfileApi,
+ * et vérifie la propriété des données (protection IDOR).
  */
 @Service
 @Transactional
@@ -50,20 +53,26 @@ public class OffreServiceImpl implements OffreService {
     }
 
     @Override
-    public OffreResponse createOffre(CreateOffreRequest request) {
-        log.info("Création d'une nouvelle offre pour l'advertiser ID : {}", request.advertiserId());
+    public OffreResponse createOffre(CreateOffreRequest request, Long authenticatedAdvertiserId) {
+        log.info("Création d'une nouvelle offre par l'advertiser ID : {}", authenticatedAdvertiserId);
 
-        // Règle de gestion : Seul un advertiser existant et actif peut créer une offre
-        if (!profileApi.isActive(request.advertiserId())) {
-            log.warn("Création d'offre refusée : l'advertiser ID {} n'existe pas ou n'est pas actif", request.advertiserId());
+        if (!Objects.equals(request.advertiserId(), authenticatedAdvertiserId)) {
+            log.warn("Tentative IDOR : l'advertiser ID {} a tenté de créer une offre au nom de l'ID {}",
+                    authenticatedAdvertiserId, request.advertiserId());
+            throw new AccessDeniedException("Vous ne pouvez créer une offre que pour votre propre compte.");
+        }
+
+        if (!profileApi.isActive(authenticatedAdvertiserId)) {
+            log.warn("Création d'offre refusée : l'advertiser ID {} n'existe pas ou n'est pas actif",
+                    authenticatedAdvertiserId);
             throw new BusinessRuleViolationException(
                     "Seul un advertiser existant et actif peut créer une offre. L'identifiant " +
-                            request.advertiserId() + " est inexistant ou non actif."
+                            authenticatedAdvertiserId + " est inexistant ou non actif."
             );
         }
 
         Offre offre = new Offre(
-                request.advertiserId(),
+                authenticatedAdvertiserId,
                 request.title(),
                 request.description(),
                 request.landingUrl(),
@@ -89,10 +98,16 @@ public class OffreServiceImpl implements OffreService {
     }
 
     @Override
-    public OffreResponse updateOffre(Long id, UpdateOffreRequest request) {
-        log.info("Modification de l'offre ID : {}", id);
+    public OffreResponse updateOffre(Long id, UpdateOffreRequest request, Long authenticatedAdvertiserId) {
+        log.info("Modification de l'offre ID : {} par l'advertiser ID : {}", id, authenticatedAdvertiserId);
         Offre offre = offreRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Offre", id));
+
+        if (!Objects.equals(offre.getAdvertiserId(), authenticatedAdvertiserId)) {
+            log.warn("Modification refusée : l'advertiser ID {} n'est pas propriétaire de l'offre {}",
+                    authenticatedAdvertiserId, id);
+            throw new AccessDeniedException("Vous ne pouvez modifier que vos propres offres.");
+        }
 
         offre.setTitle(request.title());
         offre.setDescription(request.description());
@@ -111,8 +126,7 @@ public class OffreServiceImpl implements OffreService {
     @Override
     @Transactional(readOnly = true)
     public Page<OffreResponse> searchOffres(Niche niche, Long advertiserId, String tag, String keyword, Pageable pageable) {
-        log.debug("Recherche d'offres avec critères : niche={}, advertiserId={}, tag={}, keyword={}",
-                niche, advertiserId, tag, keyword);
+        log.debug("Recherche d'offres avec critères : niche={}, advertiserId={}", niche, advertiserId);
 
         return offreRepository
                 .findAll(OffreSpecifications.withCriteria(niche, advertiserId, tag, keyword), pageable)

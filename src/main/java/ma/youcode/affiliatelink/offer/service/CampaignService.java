@@ -8,9 +8,9 @@ import java.util.List;
 
 public interface CampaignService {
 
-    CampaignResponse createCampaign(Long offreId, CreateCampaignRequest request);
+    CampaignResponse createCampaign(Long offreId, CreateCampaignRequest request, Long authenticatedAdvertiserId);
 
-    void updateCampaignStatus(Long campaignId, UpdateCampaignStatusRequest request);
+    void updateCampaignStatus(Long campaignId, UpdateCampaignStatusRequest request, Long authenticatedAdvertiserId);
 
     List<CampaignResponse> getActiveCampaigns();
 

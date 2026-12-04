@@ -10,11 +10,11 @@ import org.springframework.data.domain.Pageable;
 
 public interface OffreService {
 
-    OffreResponse createOffre(CreateOffreRequest request);
+    OffreResponse createOffre(CreateOffreRequest request, Long authenticatedAdvertiserId);
 
     OffreDetailResponse getOffreById(Long id);
 
-    OffreResponse updateOffre(Long id, UpdateOffreRequest request);
+    OffreResponse updateOffre(Long id, UpdateOffreRequest request, Long authenticatedAdvertiserId);
 
     Page<OffreResponse> searchOffres(Niche niche, Long advertiserId, String tag, String keyword, Pageable pageable);
 }

@@ -14,15 +14,18 @@ import ma.youcode.affiliatelink.offer.repository.OffreRepository;
 import ma.youcode.affiliatelink.profile.ProfileApi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Implémentation du service CampaignService.
- * Gère le cycle de vie des campagnes publicitaires et leurs contraintes atomiques.
+ * Gère le cycle de vie des campagnes publicitaires, leurs contraintes atomiques
+ * et le contrôle de propriété des offres associées.
  */
 @Service
 @Transactional
@@ -46,13 +49,21 @@ public class CampaignServiceImpl implements CampaignService {
     }
 
     @Override
-    public CampaignResponse createCampaign(Long offreId, CreateCampaignRequest request) {
-        log.info("Création d'une campagne pour l'offre ID : {}", offreId);
+    public CampaignResponse createCampaign(Long offreId,
+                                           CreateCampaignRequest request,
+                                           Long authenticatedAdvertiserId) {
+        log.info("Création d'une campagne pour l'offre ID : {} par l'advertiser ID : {}",
+                offreId, authenticatedAdvertiserId);
 
         Offre offre = offreRepository.findById(offreId)
                 .orElseThrow(() -> new ResourceNotFoundException("Offre", offreId));
 
-        // Règle de gestion : Seul un advertiser existant et actif peut créer une campagne
+        if (!Objects.equals(offre.getAdvertiserId(), authenticatedAdvertiserId)) {
+            log.warn("Création de campagne refusée : l'advertiser ID {} n'est pas propriétaire de l'offre {}",
+                    authenticatedAdvertiserId, offreId);
+            throw new AccessDeniedException("Vous ne pouvez créer une campagne que pour vos propres offres.");
+        }
+
         if (!profileApi.isActive(offre.getAdvertiserId())) {
             log.warn("Création de campagne refusée : l'advertiser ID {} n'existe pas ou n'est pas actif",
                     offre.getAdvertiserId());
@@ -62,7 +73,6 @@ public class CampaignServiceImpl implements CampaignService {
             );
         }
 
-        // Création de l'entité (les validations métier de dates, budget, payout sont exécutées dans le constructeur)
         Campaign campaign = new Campaign(
                 offre,
                 request.name(),
@@ -81,17 +91,23 @@ public class CampaignServiceImpl implements CampaignService {
     }
 
     @Override
-    public void updateCampaignStatus(Long campaignId, UpdateCampaignStatusRequest request) {
-        log.info("Demande de transition de statut pour la campagne ID {} vers {}", campaignId, request.status());
+    public void updateCampaignStatus(Long campaignId,
+                                     UpdateCampaignStatusRequest request,
+                                     Long authenticatedAdvertiserId) {
+        log.info("Demande de transition de statut pour la campagne ID {} vers {} par l'advertiser ID {}",
+                campaignId, request.status(), authenticatedAdvertiserId);
 
         Campaign campaign = campaignRepository.findById(campaignId)
                 .orElseThrow(() -> new ResourceNotFoundException("Campagne", campaignId));
 
+        if (!Objects.equals(campaign.getOffre().getAdvertiserId(), authenticatedAdvertiserId)) {
+            log.warn("Transition refusée : l'advertiser ID {} n'est pas propriétaire de la campagne {}",
+                    authenticatedAdvertiserId, campaignId);
+            throw new AccessDeniedException("Vous ne pouvez modifier le statut que des campagnes de vos propres offres.");
+        }
+
         CampaignStatus targetStatus = request.status();
 
-        // Règle métier : Une seule campagne active par offre
-        // "activer une campagne met automatiquement en pause celle qui était active sur la même offre"
-        // "L'activation d'une campagne (mise en pause de l'ancienne active, puis activation de la nouvelle) est atomique"
         if (targetStatus == CampaignStatus.ACTIVE) {
             Optional<Campaign> currentlyActive = campaignRepository.findByOffreIdAndStatus(
                     campaign.getOffre().getId(), CampaignStatus.ACTIVE
@@ -107,7 +123,6 @@ public class CampaignServiceImpl implements CampaignService {
             });
         }
 
-        // Délégation du changement de statut à l'entité (applique machine à états et vérification date d'expiration)
         campaign.changeStatus(targetStatus);
         campaignRepository.save(campaign);
 
@@ -137,9 +152,7 @@ public class CampaignServiceImpl implements CampaignService {
             campaignRepository.save(c);
         }
 
-        // Simulation de la notification aux publishers (envoi d'emails)
-        log.info("[NOTIFICATION EMAIL] Envoi d'une notification aux publishers : " +
-                "Arrêt du partage des liens pour l'annonceur suspendu (ID: {}). {} campagne(s) mise(s) en pause.",
+        log.info("[NOTIFICATION EMAIL] Notification aux publishers pour l'annonceur ID {} : {} campagne(s) mise(s) en pause.",
                 advertiserId, activeCampaigns.size());
     }
 }
