@@ -8,7 +8,9 @@ import ma.youcode.affiliatelink.profile.service.AdminProfileService;
 import ma.youcode.affiliatelink.support.PostgresContainerSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import ma.youcode.affiliatelink.common.PasswordEncoderConfig;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.PublishedEvents;
 
@@ -17,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ApplicationModuleTest
+@Import(PasswordEncoderConfig.class)
 class ProfileModuleIT extends PostgresContainerSupport {
 
     @Autowired

@@ -1,5 +1,6 @@
 package ma.youcode.affiliatelink.profile.entity;
 
+import ma.youcode.affiliatelink.common.Role;
 import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,7 @@ class ProfileStatusTransitionTest {
 
     private static class TestProfile extends Profile {
         TestProfile(String email) {
-            super(email);
+            super(email, "hashed-pw", Role.PUBLISHER);
         }
     }
 

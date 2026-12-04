@@ -24,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 import java.util.Optional;
@@ -57,14 +58,30 @@ class OffreServiceTest {
     }
 
     @Test
+    @DisplayName("Une offre est refusée avec AccessDeniedException si l'advertiser tente d'usurper un autre identifiant")
+    void shouldRejectOffreWhenAdvertiserIdDoesNotMatchAuthenticatedUser() {
+        // Given
+        CreateOffreRequest request = new CreateOffreRequest(
+                99L, "Titre", "Desc", "https://landing.com", Niche.TECH, Set.of("ia")
+        );
+
+        // When / Then
+        assertThatThrownBy(() -> offreService.createOffre(request, 1L))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(offreRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Une offre est refusée si l'advertiser est inexistant ou non actif")
     void shouldRejectOffreWhenAdvertiserIsNotActive() {
+        // Given
         CreateOffreRequest request = new CreateOffreRequest(
                 99L, "Titre", "Desc", "https://landing.com", Niche.TECH, Set.of("ia")
         );
         when(profileApi.isActive(99L)).thenReturn(false);
 
-        assertThatThrownBy(() -> offreService.createOffre(request))
+        // When / Then
+        assertThatThrownBy(() -> offreService.createOffre(request, 99L))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("inexistant ou non actif");
         verify(offreRepository, never()).save(any());
@@ -73,6 +90,7 @@ class OffreServiceTest {
     @Test
     @DisplayName("Les tags sont enregistrés en minuscules, sans doublon, et réutilisés s'ils existent")
     void shouldNormalizeTagsAndReuseExistingOnes() {
+        // Given
         CreateOffreRequest request = new CreateOffreRequest(
                 1L, "Smartphone", "Desc", "https://landing.com", Niche.TECH,
                 Set.of("IA", "ia", "Tech")
@@ -87,8 +105,10 @@ class OffreServiceTest {
             return saved;
         });
 
-        OffreResponse response = offreService.createOffre(request);
+        // When
+        OffreResponse response = offreService.createOffre(request, 1L);
 
+        // Then
         assertThat(response.tags()).containsExactlyInAnyOrder("ia", "tech");
         verify(tagRepository).save(any(Tag.class));
     }
@@ -102,7 +122,9 @@ class OffreServiceTest {
     }
 
     @Test
-    void shouldUpdateOffreWhenItExists() {
+    @DisplayName("Modification d'offre réussie par le propriétaire")
+    void shouldUpdateOffreWhenOwnerMatches() {
+        // Given
         Offre offre = new Offre(1L, "Ancien titre", "Desc", "https://old.com", Niche.FOOD);
         offre.setId(5L);
         when(offreRepository.findById(5L)).thenReturn(Optional.of(offre));
@@ -110,12 +132,29 @@ class OffreServiceTest {
         when(tagRepository.findByName("bio")).thenReturn(Optional.empty());
         when(tagRepository.save(any(Tag.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
+        // When
         OffreResponse response = offreService.updateOffre(5L, new UpdateOffreRequest(
                 "Nouveau titre", "Nouvelle desc", "https://new.com", Niche.FOOD, Set.of("bio")
-        ));
+        ), 1L);
 
+        // Then
         assertThat(response.title()).isEqualTo("Nouveau titre");
         assertThat(response.tags()).containsExactly("bio");
+    }
+
+    @Test
+    @DisplayName("Modification d'offre refusée avec AccessDeniedException si l'utilisateur n'est pas propriétaire")
+    void shouldRejectUpdateOffreWhenNotOwner() {
+        // Given
+        Offre offre = new Offre(1L, "Offre Brand 1", "Desc", "https://old.com", Niche.FOOD);
+        offre.setId(5L);
+        when(offreRepository.findById(5L)).thenReturn(Optional.of(offre));
+
+        // When / Then
+        assertThatThrownBy(() -> offreService.updateOffre(5L, new UpdateOffreRequest(
+                "Pirate", "Desc", "https://hack.com", Niche.FOOD, Set.of()
+        ), 2L)).isInstanceOf(AccessDeniedException.class);
+        verify(offreRepository, never()).save(any());
     }
 
     @Test

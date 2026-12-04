@@ -1,5 +1,6 @@
 package ma.youcode.affiliatelink.profile.service;
 
+import ma.youcode.affiliatelink.common.Role;
 import ma.youcode.affiliatelink.common.exception.EmailAlreadyExistsException;
 import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
 import ma.youcode.affiliatelink.profile.dto.request.CreateAdvertiserRequest;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.List;
@@ -37,27 +39,35 @@ class AdvertiserServiceTest {
     @Mock
     private ProfileRepository profileRepository;
 
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     private final AdvertiserMapper advertiserMapper = Mappers.getMapper(AdvertiserMapper.class);
 
     private AdvertiserService advertiserService;
 
     @BeforeEach
     void setUp() {
-        advertiserService = new AdvertiserServiceImpl(advertiserRepository, profileRepository, advertiserMapper);
+        advertiserService = new AdvertiserServiceImpl(
+                advertiserRepository, profileRepository, advertiserMapper, passwordEncoder
+        );
     }
 
     @Test
-    @DisplayName("Un advertiser créé a le statut PENDING")
+    @DisplayName("Un advertiser créé a le statut PENDING et un mot de passe haché")
     void shouldCreateAdvertiserWithPendingStatus() {
         // Given
         CreateAdvertiserRequest request = new CreateAdvertiserRequest(
-                "contact@brand.com", "Nike Corp", "Equipement sportif", "https://www.nike.com"
+                "contact@brand.com", "Secret123!", "Nike Corp", "Equipement sportif", "https://www.nike.com"
         );
         when(profileRepository.existsByEmail("contact@brand.com")).thenReturn(false);
+        when(passwordEncoder.encode("Secret123!")).thenReturn("hashed-pw");
         when(advertiserRepository.save(any(Advertiser.class))).thenAnswer(invocation -> {
             Advertiser saved = invocation.getArgument(0);
             saved.setId(20L);
             saved.setCreatedAt(Instant.now());
+            assertThat(saved.getPassword()).isEqualTo("hashed-pw");
+            assertThat(saved.getRole()).isEqualTo(Role.ADVERTISER);
             return saved;
         });
 
@@ -67,26 +77,28 @@ class AdvertiserServiceTest {
         // Then
         assertThat(response.status()).isEqualTo(ProfileStatus.PENDING);
         assertThat(response.email()).isEqualTo("contact@brand.com");
+        verify(passwordEncoder).encode("Secret123!");
         verify(advertiserRepository).save(any(Advertiser.class));
     }
 
     @Test
     @DisplayName("Un email déjà utilisé est refusé et aucun profil n'est créé")
     void shouldRejectDuplicateEmailWithoutCreatingProfile() {
+        // Given
         CreateAdvertiserRequest request = new CreateAdvertiserRequest(
-                "existing@brand.com", "Adidas", "Sport", "https://www.adidas.com"
+                "existing@brand.com", "Secret123!", "Adidas", "Sport", "https://www.adidas.com"
         );
         when(profileRepository.existsByEmail("existing@brand.com")).thenReturn(true);
 
+        // When / Then
         assertThatThrownBy(() -> advertiserService.createAdvertiser(request))
                 .isInstanceOf(EmailAlreadyExistsException.class);
-
         verify(advertiserRepository, never()).save(any());
     }
 
     @Test
     void shouldReturnAdvertiserWhenIdExists() {
-        Advertiser advertiser = new Advertiser("puma@brand.com", "Puma", "Sport", "https://puma.com");
+        Advertiser advertiser = new Advertiser("puma@brand.com", "hash", "Puma", "Sport", "https://puma.com");
         advertiser.setId(2L);
         when(advertiserRepository.findById(2L)).thenReturn(Optional.of(advertiser));
 
@@ -107,9 +119,9 @@ class AdvertiserServiceTest {
 
     @Test
     void shouldReturnAllAdvertisers() {
-        Advertiser a1 = new Advertiser("a1@brand.com", "Corp1", "Tech", "https://corp1.com");
+        Advertiser a1 = new Advertiser("a1@brand.com", "hash", "Corp1", "Tech", "https://corp1.com");
         a1.setId(1L);
-        Advertiser a2 = new Advertiser("a2@brand.com", "Corp2", "Mode", "https://corp2.com");
+        Advertiser a2 = new Advertiser("a2@brand.com", "hash", "Corp2", "Mode", "https://corp2.com");
         a2.setId(2L);
         when(advertiserRepository.findAll()).thenReturn(List.of(a1, a2));
 

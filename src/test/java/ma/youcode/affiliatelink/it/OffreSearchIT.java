@@ -3,9 +3,7 @@ package ma.youcode.affiliatelink.it;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ma.youcode.affiliatelink.common.Niche;
 import ma.youcode.affiliatelink.offer.dto.request.CreateOffreRequest;
-import ma.youcode.affiliatelink.profile.dto.request.CreateAdvertiserRequest;
-import ma.youcode.affiliatelink.profile.dto.request.UpdateProfileStatusRequest;
-import ma.youcode.affiliatelink.profile.entity.ProfileStatus;
+import ma.youcode.affiliatelink.profile.repository.AdminRepository;
 import ma.youcode.affiliatelink.support.PostgresContainerSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,8 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.Set;
 import java.util.UUID;
@@ -22,7 +20,6 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,21 +34,33 @@ class OffreSearchIT extends PostgresContainerSupport {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     @Test
     @DisplayName("Recherche paginée et triée des offres selon plusieurs critères")
     void shouldSearchPaginateAndSortOffresByCriteria() throws Exception {
-        // Given : un advertiser actif avec 3 offres distinctes
-        Long advertiserId = createActiveAdvertiser();
+        // Given
+        String adminToken = SecurityTestHelper.createAdminAndGetToken(
+                mockMvc, objectMapper, adminRepository, passwordEncoder
+        );
+        var advertiser = SecurityTestHelper.registerActivateAndLoginAdvertiser(
+                mockMvc, objectMapper, adminToken, "Brand Search"
+        );
         String uniqueTag = "tag-" + UUID.randomUUID().toString().substring(0, 8);
 
-        createOffre(advertiserId, "Alpha Laptop Pro", Niche.TECH, Set.of(uniqueTag, "Laptop"));
-        createOffre(advertiserId, "Zeta Smartphone IA", Niche.TECH, Set.of(uniqueTag, "Mobile"));
-        createOffre(advertiserId, "Beta Chaussures Sport", Niche.SPORT, Set.of("running"));
+        createOffre(advertiser.id(), advertiser.accessToken(), "Alpha Laptop Pro", Niche.TECH, Set.of(uniqueTag, "Laptop"));
+        createOffre(advertiser.id(), advertiser.accessToken(), "Zeta Smartphone IA", Niche.TECH, Set.of(uniqueTag, "Mobile"));
+        createOffre(advertiser.id(), advertiser.accessToken(), "Beta Chaussures Sport", Niche.SPORT, Set.of("running"));
 
-        // When / Then : recherche combinée avec pagination (taille 1) et tri décroissant sur title
+        // When / Then
         mockMvc.perform(get("/api/offres")
+                        .header("Authorization", "Bearer " + advertiser.accessToken())
                         .param("niche", "TECH")
-                        .param("advertiserId", advertiserId.toString())
+                        .param("advertiserId", advertiser.id().toString())
                         .param("tag", uniqueTag.toUpperCase())
                         .param("page", "0")
                         .param("size", "1")
@@ -63,29 +72,12 @@ class OffreSearchIT extends PostgresContainerSupport {
                 .andExpect(jsonPath("$.content[0].title", is("Zeta Smartphone IA")));
     }
 
-    private Long createActiveAdvertiser() throws Exception {
-        CreateAdvertiserRequest req = new CreateAdvertiserRequest(
-                "search-" + UUID.randomUUID() + "@brand.com", "Brand Search", "Tech", "https://search.com"
-        );
-        MvcResult result = mockMvc.perform(post("/api/advertisers")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        Long id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
-        mockMvc.perform(patch("/api/admin/profiles/" + id + "/status")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new UpdateProfileStatusRequest(ProfileStatus.ACTIVE))))
-                .andExpect(status().isNoContent());
-        return id;
-    }
-
-    private void createOffre(Long advertiserId, String title, Niche niche, Set<String> tags) throws Exception {
+    private void createOffre(Long advertiserId, String token, String title, Niche niche, Set<String> tags) throws Exception {
         CreateOffreRequest req = new CreateOffreRequest(
                 advertiserId, title, "Description de " + title, "https://offre.com", niche, tags
         );
         mockMvc.perform(post("/api/offres")
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated());

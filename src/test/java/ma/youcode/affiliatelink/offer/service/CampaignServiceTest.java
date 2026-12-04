@@ -21,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -55,13 +56,28 @@ class CampaignServiceTest {
     }
 
     @Test
+    @DisplayName("La création d'une campagne est refusée avec AccessDeniedException si l'offre appartient à un autre advertiser")
+    void shouldRejectCampaignWhenAdvertiserIsNotOwner() {
+        // Given
+        Offre offre = offre(8L);
+        when(offreRepository.findById(8L)).thenReturn(Optional.of(offre));
+
+        // When / Then
+        assertThatThrownBy(() -> campaignService.createCampaign(8L, createRequest(), 99L))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(campaignRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("La création d'une campagne est refusée si l'advertiser n'est pas actif")
     void shouldRejectCampaignWhenAdvertiserIsNotActive() {
+        // Given
         Offre offre = offre(8L);
         when(offreRepository.findById(8L)).thenReturn(Optional.of(offre));
         when(profileApi.isActive(1L)).thenReturn(false);
 
-        assertThatThrownBy(() -> campaignService.createCampaign(8L, createRequest()))
+        // When / Then
+        assertThatThrownBy(() -> campaignService.createCampaign(8L, createRequest(), 1L))
                 .isInstanceOf(BusinessRuleViolationException.class);
         verify(campaignRepository, never()).save(any());
     }
@@ -77,7 +93,7 @@ class CampaignServiceTest {
             return saved;
         });
 
-        CampaignResponse response = campaignService.createCampaign(8L, createRequest());
+        CampaignResponse response = campaignService.createCampaign(8L, createRequest(), 1L);
 
         assertThat(response.status()).isEqualTo(CampaignStatus.DRAFT);
         assertThat(response.id()).isEqualTo(42L);
@@ -94,7 +110,7 @@ class CampaignServiceTest {
         when(campaignRepository.findByOffreIdAndStatus(8L, CampaignStatus.ACTIVE))
                 .thenReturn(Optional.of(current));
 
-        campaignService.updateCampaignStatus(2L, new UpdateCampaignStatusRequest(CampaignStatus.ACTIVE));
+        campaignService.updateCampaignStatus(2L, new UpdateCampaignStatusRequest(CampaignStatus.ACTIVE), 1L);
 
         assertThat(current.getStatus()).isEqualTo(CampaignStatus.PAUSED);
         assertThat(incoming.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
@@ -103,11 +119,26 @@ class CampaignServiceTest {
     }
 
     @Test
+    @DisplayName("Changement de statut refusé avec AccessDeniedException si l'advertiser n'est pas propriétaire")
+    void shouldRejectStatusUpdateWhenNotOwner() {
+        // Given
+        Offre offre = offre(8L);
+        Campaign campaign = campaign(offre, 2L);
+        when(campaignRepository.findById(2L)).thenReturn(Optional.of(campaign));
+
+        // When / Then
+        assertThatThrownBy(() -> campaignService.updateCampaignStatus(
+                2L, new UpdateCampaignStatusRequest(CampaignStatus.ACTIVE), 99L
+        )).isInstanceOf(AccessDeniedException.class);
+        verify(campaignRepository, never()).save(any());
+    }
+
+    @Test
     void shouldFailWhenCampaignDoesNotExist() {
         when(campaignRepository.findById(404L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> campaignService.updateCampaignStatus(
-                404L, new UpdateCampaignStatusRequest(CampaignStatus.ACTIVE)
+                404L, new UpdateCampaignStatusRequest(CampaignStatus.ACTIVE), 1L
         )).isInstanceOf(ResourceNotFoundException.class);
     }
 

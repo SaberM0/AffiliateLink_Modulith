@@ -1,6 +1,7 @@
 package ma.youcode.affiliatelink.profile.service;
 
 import ma.youcode.affiliatelink.common.Niche;
+import ma.youcode.affiliatelink.common.Role;
 import ma.youcode.affiliatelink.common.exception.EmailAlreadyExistsException;
 import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
 import ma.youcode.affiliatelink.profile.dto.request.CreatePublisherRequest;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.List;
@@ -38,53 +40,66 @@ class PublisherServiceTest {
     @Mock
     private ProfileRepository profileRepository;
 
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     private final PublisherMapper publisherMapper = Mappers.getMapper(PublisherMapper.class);
 
     private PublisherService publisherService;
 
     @BeforeEach
     void setUp() {
-        publisherService = new PublisherServiceImpl(publisherRepository, profileRepository, publisherMapper);
+        publisherService = new PublisherServiceImpl(
+                publisherRepository, profileRepository, publisherMapper, passwordEncoder
+        );
     }
 
     @Test
-    @DisplayName("Un publisher créé a le statut PENDING")
+    @DisplayName("Un publisher créé a le statut PENDING et un mot de passe haché")
     void shouldCreatePublisherWithPendingStatus() {
+        // Given
         CreatePublisherRequest request = new CreatePublisherRequest(
-                "creator@youtube.com", "Thomas", "Dubois", Niche.TECH, "Tech reviewer", "France"
+                "creator@youtube.com", "Secret123!", "Thomas", "Dubois", Niche.TECH, "Tech reviewer", "France"
         );
         when(profileRepository.existsByEmail("creator@youtube.com")).thenReturn(false);
+        when(passwordEncoder.encode("Secret123!")).thenReturn("hashed-pw");
         when(publisherRepository.save(any(Publisher.class))).thenAnswer(invocation -> {
             Publisher saved = invocation.getArgument(0);
             saved.setId(10L);
             saved.setCreatedAt(Instant.now());
+            assertThat(saved.getPassword()).isEqualTo("hashed-pw");
+            assertThat(saved.getRole()).isEqualTo(Role.PUBLISHER);
             return saved;
         });
 
+        // When
         PublisherResponse response = publisherService.createPublisher(request);
 
+        // Then
         assertThat(response.status()).isEqualTo(ProfileStatus.PENDING);
         assertThat(response.email()).isEqualTo("creator@youtube.com");
+        verify(passwordEncoder).encode("Secret123!");
         verify(publisherRepository).save(any(Publisher.class));
     }
 
     @Test
     @DisplayName("Un email déjà utilisé est refusé et aucun profil n'est créé")
     void shouldRejectDuplicateEmailWithoutCreatingProfile() {
+        // Given
         CreatePublisherRequest request = new CreatePublisherRequest(
-                "existing@example.com", "Jean", "Dupont", Niche.GAMING, "Gaming streamer", "Belgique"
+                "existing@example.com", "Secret123!", "Jean", "Dupont", Niche.GAMING, "Gaming streamer", "Belgique"
         );
         when(profileRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
+        // When / Then
         assertThatThrownBy(() -> publisherService.createPublisher(request))
                 .isInstanceOf(EmailAlreadyExistsException.class);
-
         verify(publisherRepository, never()).save(any());
     }
 
     @Test
     void shouldReturnPublisherWhenIdExists() {
-        Publisher publisher = new Publisher("found@example.com", "Lucie", "Bernard", Niche.LIFESTYLE, "Bio", "Suisse");
+        Publisher publisher = new Publisher("found@example.com", "hash", "Lucie", "Bernard", Niche.LIFESTYLE, "Bio", "Suisse");
         publisher.setId(1L);
         when(publisherRepository.findById(1L)).thenReturn(Optional.of(publisher));
 
@@ -104,9 +119,9 @@ class PublisherServiceTest {
 
     @Test
     void shouldReturnAllPublishers() {
-        Publisher p1 = new Publisher("p1@example.com", "A", "B", Niche.FOOD, "Bio", "France");
+        Publisher p1 = new Publisher("p1@example.com", "hash", "A", "B", Niche.FOOD, "Bio", "France");
         p1.setId(1L);
-        Publisher p2 = new Publisher("p2@example.com", "C", "D", Niche.SPORT, "Bio", "Canada");
+        Publisher p2 = new Publisher("p2@example.com", "hash", "C", "D", Niche.SPORT, "Bio", "Canada");
         p2.setId(2L);
         when(publisherRepository.findAll()).thenReturn(List.of(p1, p2));
 
