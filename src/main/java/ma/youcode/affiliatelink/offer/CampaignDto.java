@@ -21,4 +21,8 @@ public record CampaignDto(
         CampaignStatus status,
         Long advertiserId,
         String destinationUrl
-) {}
+) {
+    public boolean isActive() {
+        return status == CampaignStatus.ACTIVE;
+    }
+}
