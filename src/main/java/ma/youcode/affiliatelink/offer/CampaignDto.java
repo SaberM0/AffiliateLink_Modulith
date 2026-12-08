@@ -18,5 +18,7 @@ public record CampaignDto(
         BigDecimal budget,
         PayoutModel payoutModel,
         BigDecimal payoutValue,
-        CampaignStatus status
+        CampaignStatus status,
+        Long advertiserId,
+        String destinationUrl
 ) {}

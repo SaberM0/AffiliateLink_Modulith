@@ -57,6 +57,8 @@ class OfferApiImplTest {
         assertThat(result.get().id()).isEqualTo(12L);
         assertThat(result.get().offreId()).isEqualTo(5L);
         assertThat(result.get().status()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(result.get().advertiserId()).isEqualTo(1L);
+        assertThat(result.get().destinationUrl()).isEqualTo("https://url.com");
     }
 
     @Test
