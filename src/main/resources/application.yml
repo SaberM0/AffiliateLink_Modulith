@@ -36,6 +36,8 @@ server:
 
 # Configuration sécurité JWT (aucun secret en dur dans le repository)
 app:
+  affiliate:
+    ip-pepper: ${AFFILIATE_IP_PEPPER:default-pepper}
   security:
     jwt:
       secret: ${JWT_SECRET}
@@ -55,5 +57,6 @@ logging:
       max-history: 7
   level:
     root: INFO
-    ma.youcode.affiliatelink: INFO
-    org.springframework.modulith: INFO
+    '[ma.youcode.affiliatelink]': INFO
+    '[org.springframework.modulith]': INFO
+    '[org.springframework.security]' : TRACE
