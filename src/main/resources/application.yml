@@ -34,8 +34,10 @@ spring:
 server:
   port: 8080
 
-# Configuration sécurité JWT (aucun secret en dur dans le repository)
+# Configuration sécurité JWT et module d'affiliation
 app:
+  affiliate:
+    ip-pepper: ${AFFILIATE_IP_PEPPER:default-pepper}
   security:
     jwt:
       secret: ${JWT_SECRET}
