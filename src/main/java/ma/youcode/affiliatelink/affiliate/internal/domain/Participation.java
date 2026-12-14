@@ -82,6 +82,14 @@ public class Participation {
         return status;
     }
 
+    public void setStatus(ParticipationStatus status) {
+        this.status = status;
+    }
+
+    public void deactivate() {
+        this.status = ParticipationStatus.DISABLED;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
