@@ -1,0 +1,160 @@
+package ma.youcode.affiliatelink.affiliate.internal.application;
+
+import ma.youcode.affiliatelink.affiliate.api.ConversionResponse;
+import ma.youcode.affiliatelink.affiliate.api.ConversionType;
+import ma.youcode.affiliatelink.affiliate.internal.domain.Click;
+import ma.youcode.affiliatelink.affiliate.internal.domain.Conversion;
+import ma.youcode.affiliatelink.affiliate.internal.domain.Participation;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ClickRepository;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ConversionRepository;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.web.PostbackRequest;
+import ma.youcode.affiliatelink.offer.CampaignDto;
+import ma.youcode.affiliatelink.offer.OfferApi;
+import ma.youcode.affiliatelink.offer.entity.PayoutModel;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Service gérant l'enregistrement des conversions déclarées par postback.
+ */
+@Service
+@Transactional
+public class ConversionService {
+
+    private static final Duration ATTRIBUTION_WINDOW = Duration.ofDays(30);
+
+    private final ConversionRepository conversionRepository;
+    private final ClickRepository clickRepository;
+    private final ParticipationRepository participationRepository;
+    private final OfferApi offerApi;
+    private final Clock clock;
+
+    @Autowired
+    public ConversionService(ConversionRepository conversionRepository,
+                             ClickRepository clickRepository,
+                             ParticipationRepository participationRepository,
+                             OfferApi offerApi) {
+        this(conversionRepository, clickRepository, participationRepository, offerApi, Clock.systemUTC());
+    }
+
+    ConversionService(ConversionRepository conversionRepository,
+                      ClickRepository clickRepository,
+                      ParticipationRepository participationRepository,
+                      OfferApi offerApi,
+                      Clock clock) {
+        this.conversionRepository = conversionRepository;
+        this.clickRepository = clickRepository;
+        this.participationRepository = participationRepository;
+        this.offerApi = offerApi;
+        this.clock = clock;
+    }
+
+    public PostbackResult register(Long advertiserId, PostbackRequest request) {
+        String normalizedOrderId = request.orderId().trim();
+
+        Optional<Conversion> existing = conversionRepository.findByAdvertiserIdAndOrderId(advertiserId, normalizedOrderId);
+        if (existing.isPresent()) {
+            return new PostbackResult(toResponse(existing.get()), false);
+        }
+
+        Click click = clickRepository.findByClickId(request.clickId())
+                .orElseThrow(() -> new ParticipationException(
+                        HttpStatus.NOT_FOUND,
+                        "CLICK_NOT_FOUND",
+                        "Le clic demandé n'existe pas."
+                ));
+
+        if (!Objects.equals(click.getAdvertiserId(), advertiserId)) {
+            throw new ParticipationException(
+                    HttpStatus.FORBIDDEN,
+                    "FORBIDDEN_CAMPAIGN",
+                    "Une marque ne peut déclarer une conversion que sur ses propres campagnes."
+            );
+        }
+
+        Instant now = Instant.now(clock);
+        if (click.getCreatedAt().isBefore(now.minus(ATTRIBUTION_WINDOW))) {
+            throw new ParticipationException(
+                    HttpStatus.CONFLICT,
+                    "ATTRIBUTION_WINDOW_EXPIRED",
+                    "La fenêtre d'attribution de 30 jours est dépassée."
+            );
+        }
+
+        CampaignDto campaign = offerApi.getCampaign(click.getCampaignId())
+                .orElseThrow(() -> new ParticipationException(
+                        HttpStatus.NOT_FOUND,
+                        "CAMPAIGN_NOT_FOUND",
+                        "La campagne associée au clic est introuvable."
+                ));
+
+        if (!isCompatible(request.type(), campaign.payoutModel())) {
+            throw new ParticipationException(
+                    HttpStatus.CONFLICT,
+                    "INCOMPATIBLE_CONVERSION_TYPE",
+                    "Le type de conversion ne correspond pas au modèle de rémunération de la campagne."
+            );
+        }
+
+        if (campaign.payoutModel() == PayoutModel.CPA_PERCENT && request.amount() == null) {
+            throw new ParticipationException(
+                    HttpStatus.BAD_REQUEST,
+                    "ORDER_AMOUNT_REQUIRED",
+                    "Le montant de la commande est obligatoire pour une campagne au pourcentage."
+            );
+        }
+
+        Participation participation = participationRepository.findById(click.getParticipationId())
+                .orElseThrow(() -> new ParticipationException(
+                        HttpStatus.NOT_FOUND,
+                        "PARTICIPATION_NOT_FOUND",
+                        "La participation associée au clic est introuvable."
+                ));
+
+        Conversion saved = conversionRepository.save(new Conversion(
+                click.getClickId(),
+                participation.getId(),
+                campaign.id(),
+                advertiserId,
+                participation.getPublisherId(),
+                normalizedOrderId,
+                request.type(),
+                request.amount(),
+                now
+        ));
+
+        return new PostbackResult(toResponse(saved), true);
+    }
+
+    private static boolean isCompatible(ConversionType type, PayoutModel payoutModel) {
+        return switch (payoutModel) {
+            case CPL -> type == ConversionType.LEAD;
+            case CPA_FIXED, CPA_PERCENT -> type == ConversionType.SALE;
+            case CPC -> false;
+        };
+    }
+
+    private static ConversionResponse toResponse(Conversion conversion) {
+        return new ConversionResponse(
+                conversion.getId(),
+                conversion.getClickId(),
+                conversion.getCampaignId(),
+                conversion.getParticipationId(),
+                conversion.getOrderId(),
+                conversion.getConversionType(),
+                conversion.getCreatedAt()
+        );
+    }
+
+    public record PostbackResult(ConversionResponse response, boolean created) {
+    }
+}
