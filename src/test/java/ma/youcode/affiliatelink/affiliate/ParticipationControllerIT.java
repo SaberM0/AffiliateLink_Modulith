@@ -23,7 +23,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,6 +77,13 @@ class ParticipationControllerIT extends PostgresContainerSupport {
         assertThat(response.path("affiliateCode").asText()).matches("[A-Za-z0-9]{16}");
         assertThat(response.path("affiliateUrl").asText()).startsWith("/r/");
         assertThat(participationRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/campaigns/{id}/participations sans authentification -> 401")
+    void shouldRejectUnauthenticated() throws Exception {
+        mockMvc.perform(post("/api/v1/campaigns/1/participations"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
