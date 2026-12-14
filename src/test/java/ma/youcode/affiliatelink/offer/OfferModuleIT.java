@@ -13,7 +13,6 @@ import ma.youcode.affiliatelink.support.PostgresContainerSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
 import java.math.BigDecimal;
@@ -33,7 +32,7 @@ class OfferModuleIT extends PostgresContainerSupport {
     @Autowired
     private CampaignRepository campaignRepository;
 
-    @MockBean
+    @Autowired
     private ProfileApi profileApi;
 
     @Test

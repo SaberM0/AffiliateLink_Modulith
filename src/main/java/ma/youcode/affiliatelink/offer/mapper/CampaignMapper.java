@@ -17,5 +17,7 @@ public interface CampaignMapper {
     List<CampaignResponse> toResponseList(List<Campaign> campaigns);
 
     @Mapping(target = "offreId", source = "offre.id")
+    @Mapping(target = "advertiserId", source = "offre.advertiserId")
+    @Mapping(target = "destinationUrl", source = "offre.landingUrl")
     CampaignDto toDto(Campaign campaign);
 }
