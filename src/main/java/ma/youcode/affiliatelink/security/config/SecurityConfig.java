@@ -60,6 +60,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/campaigns/{id}/status").hasRole("ADVERTISER")
                         .requestMatchers(HttpMethod.GET, "/api/offres/**", "/api/campaigns/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/campaigns/*/participations").hasRole("PUBLISHER")
+                        .requestMatchers(HttpMethod.GET, "/r/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
