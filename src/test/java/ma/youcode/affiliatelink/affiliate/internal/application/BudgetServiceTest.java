@@ -112,6 +112,20 @@ class BudgetServiceTest {
         verify(campaignBudgetRepository, never()).save(any());
     }
 
+    @Test
+    @DisplayName("Scénario 5.2 : rend au budget le montant d'une commission refusée")
+    void shouldReleaseCommissionAmountAfterRejection() {
+        CampaignBudget budget = new CampaignBudget(1L, new BigDecimal("1000.00"), FIXED_NOW);
+        budget.reserve(new BigDecimal("100.00"), FIXED_NOW);
+        when(campaignBudgetRepository.findByCampaignIdForUpdate(1L)).thenReturn(Optional.of(budget));
+
+        budgetService.release(1L, new BigDecimal("50.00"));
+
+        assertThat(budget.getRemainingBudget()).isEqualByComparingTo("950.00");
+        assertThat(budget.isExhausted()).isFalse();
+        verify(campaignBudgetRepository).save(budget);
+    }
+
     private static CampaignDto campaign(Long id, String budget, PayoutModel model, String payoutValue) {
         return new CampaignDto(
                 id, 1L, "Campagne", null, null,

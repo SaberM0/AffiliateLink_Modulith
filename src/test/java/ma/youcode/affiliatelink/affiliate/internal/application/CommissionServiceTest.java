@@ -1,11 +1,14 @@
 package ma.youcode.affiliatelink.affiliate.internal.application;
 
 import ma.youcode.affiliatelink.affiliate.api.CommissionStatus;
+import ma.youcode.affiliatelink.affiliate.api.CommissionDecision;
 import ma.youcode.affiliatelink.affiliate.api.ConversionType;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Click;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Commission;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Conversion;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CommissionRepository;
+import ma.youcode.affiliatelink.common.exception.BusinessRuleViolationException;
+import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
 import ma.youcode.affiliatelink.offer.entity.PayoutModel;
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -24,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -111,6 +116,121 @@ class CommissionServiceTest {
         assertThat(commissionService.createForBillableClick(nonBillable, 30L, cpc)).isEmpty();
         assertThat(commissionService.createForBillableClick(billable, 30L, cpc)).isEmpty();
         verify(commissionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Scénario 5.1 : l'advertiser de la campagne valide une commission EN_ATTENTE")
+    void shouldValidatePendingCommission() {
+        Commission commission = pendingCommission();
+        when(commissionRepository.findByIdForUpdate(commission.getId())).thenReturn(Optional.of(commission));
+        when(commissionRepository.save(commission)).thenReturn(commission);
+
+        Commission decided = commissionService.decide(
+                10L, commission.getId(), CommissionDecision.VALIDER, null
+        );
+
+        assertThat(decided.getStatus()).isEqualTo(CommissionStatus.VALIDEE);
+        assertThat(decided.getDecidedAt()).isEqualTo(FIXED_NOW);
+        assertThat(decided.getRejectionReason()).isNull();
+        verify(budgetService, never()).release(any(), any());
+    }
+
+    @Test
+    @DisplayName("Scénario 5.2 : l'advertiser refuse une commission avec motif et libère 50 MAD")
+    void shouldRejectPendingCommissionAndReleaseBudget() {
+        Commission commission = pendingCommission();
+        when(commissionRepository.findByIdForUpdate(commission.getId())).thenReturn(Optional.of(commission));
+        when(commissionRepository.save(commission)).thenReturn(commission);
+
+        Commission decided = commissionService.decide(
+                10L, commission.getId(), CommissionDecision.REFUSER, "commande annulée"
+        );
+
+        assertThat(decided.getStatus()).isEqualTo(CommissionStatus.REFUSEE);
+        assertThat(decided.getRejectionReason()).isEqualTo("commande annulée");
+        assertThat(decided.getDecidedAt()).isEqualTo(FIXED_NOW);
+        verify(budgetService).release(1L, new BigDecimal("50.00"));
+    }
+
+    @Test
+    @DisplayName("Scénario 5.2 : un publisher ne peut pas décider d'une commission")
+    void shouldRejectDecisionFromAnotherRole() {
+        Commission commission = pendingCommission();
+        when(commissionRepository.findByIdForUpdate(commission.getId())).thenReturn(Optional.of(commission));
+
+        assertThatThrownBy(() -> commissionService.decide(
+                30L, commission.getId(), CommissionDecision.VALIDER, null
+        ))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    @DisplayName("Scénario 5.2 : une autre marque ne peut pas décider de la commission")
+    void shouldRejectDecisionFromAnotherAdvertiser() {
+        Commission commission = pendingCommission();
+        when(commissionRepository.findByIdForUpdate(commission.getId())).thenReturn(Optional.of(commission));
+
+        assertThatThrownBy(() -> commissionService.decide(
+                99L, commission.getId(), CommissionDecision.REFUSER, "autre marque"
+        ))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(budgetService, never()).release(any(), any());
+    }
+
+    @Test
+    @DisplayName("Scénario 5.2 : une commission refusée ne peut plus changer de statut")
+    void shouldRejectDecisionForAlreadyRefusedCommission() {
+        Commission commission = pendingCommission();
+        commission.reject("commande annulée", FIXED_NOW);
+        when(commissionRepository.findByIdForUpdate(commission.getId())).thenReturn(Optional.of(commission));
+
+        assertThatThrownBy(() -> commissionService.decide(
+                10L, commission.getId(), CommissionDecision.VALIDER, null
+        ))
+                .isInstanceOf(BusinessRuleViolationException.class);
+        verify(commissionRepository, never()).save(any());
+        verify(budgetService, never()).release(any(), any());
+    }
+
+    @Test
+    @DisplayName("Refuser une commission sans motif est une violation de règle métier")
+    void shouldRejectRefusalWithoutReason() {
+        Commission commission = pendingCommission();
+        when(commissionRepository.findByIdForUpdate(commission.getId())).thenReturn(Optional.of(commission));
+
+        assertThatThrownBy(() -> commissionService.decide(
+                10L, commission.getId(), CommissionDecision.REFUSER, " "
+        ))
+                .isInstanceOf(BusinessRuleViolationException.class);
+        verify(commissionRepository, never()).save(any());
+        verify(budgetService, never()).release(any(), any());
+    }
+
+    @Test
+    @DisplayName("Une commission inconnue retourne une ressource introuvable")
+    void shouldRejectUnknownCommission() {
+        UUID commissionId = UUID.randomUUID();
+        when(commissionRepository.findByIdForUpdate(commissionId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> commissionService.decide(
+                10L, commissionId, CommissionDecision.VALIDER, null
+        ))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private static Commission pendingCommission() {
+        Commission commission = new Commission(
+                1L,
+                UUID.randomUUID(),
+                10L,
+                30L,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                new BigDecimal("50.00"),
+                FIXED_NOW
+        );
+        commission.setId(UUID.randomUUID());
+        return commission;
     }
 
     private static CampaignDto campaign(PayoutModel model, String payoutValue) {

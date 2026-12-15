@@ -69,6 +69,17 @@ public class BudgetService {
         return true;
     }
 
+    public void release(Long campaignId, BigDecimal amount) {
+        CampaignBudget budget = campaignBudgetRepository.findByCampaignIdForUpdate(campaignId)
+                .orElseThrow(() -> new ParticipationException(
+                        HttpStatus.NOT_FOUND,
+                        "CAMPAIGN_BUDGET_NOT_FOUND",
+                        "Le suivi budgétaire de la campagne est introuvable."
+                ));
+        budget.release(amount, Instant.now(clock));
+        campaignBudgetRepository.save(budget);
+    }
+
     private void deductAndCheckExhaustion(CampaignDto campaign,
                                           CampaignBudget budget,
                                           BigDecimal amount,
