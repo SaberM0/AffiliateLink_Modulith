@@ -58,23 +58,32 @@ class ConversionServiceTest {
     @Mock
     private OfferApi offerApi;
 
+    @Mock
+    private BudgetService budgetService;
+
+    @Mock
+    private CommissionService commissionService;
+
     private ConversionService conversionService;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
         conversionService = new ConversionService(
-                conversionRepository, clickRepository, participationRepository, offerApi, clock
+                conversionRepository, clickRepository, participationRepository, offerApi,
+                budgetService, commissionService, clock
         );
     }
 
     @Test
     @DisplayName("Scénario 3.1 : Salma déclare une vente valide sur sa campagne CPA -> conversion créée")
     void shouldRegisterSaleConversionForOwnCampaign() {
+        CampaignDto campaignDto = campaign(SALMA_ID, PayoutModel.CPA_FIXED);
         when(conversionRepository.findByAdvertiserIdAndOrderId(SALMA_ID, "CMD-1001")).thenReturn(Optional.empty());
         when(clickRepository.findByClickId(CLICK_ID)).thenReturn(Optional.of(click(SALMA_ID, FIXED_NOW.minusSeconds(60))));
-        when(offerApi.getCampaign(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPA_FIXED)));
+        when(offerApi.getCampaign(CAMPAIGN_ID)).thenReturn(Optional.of(campaignDto));
         when(participationRepository.findById(PARTICIPATION_ID)).thenReturn(Optional.of(participation()));
+        when(commissionService.calculateAmount(campaignDto, null)).thenReturn(new BigDecimal("50.00"));
         when(conversionRepository.save(any(Conversion.class))).thenAnswer(inv -> {
             Conversion c = inv.getArgument(0);
             c.setId(UUID.randomUUID());
@@ -89,7 +98,9 @@ class ConversionServiceTest {
         assertThat(result.response().conversionId()).isNotNull();
         assertThat(result.response().orderId()).isEqualTo("CMD-1001");
         assertThat(result.response().type()).isEqualTo(ConversionType.SALE);
+        verify(budgetService).reserveForPostback(campaignDto, new BigDecimal("50.00"));
         verify(conversionRepository).save(any(Conversion.class));
+        verify(commissionService).createCommissionForConversion(any(Conversion.class), any(BigDecimal.class));
     }
 
     @Test

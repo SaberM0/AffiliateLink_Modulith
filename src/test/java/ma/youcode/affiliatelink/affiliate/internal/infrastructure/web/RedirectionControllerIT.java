@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Click;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Participation;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CampaignBudgetRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ClickRepository;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CommissionRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
@@ -55,10 +57,18 @@ class RedirectionControllerIT extends PostgresContainerSupport {
     @Autowired
     private ClickRepository clickRepository;
 
+    @Autowired
+    private CommissionRepository commissionRepository;
+
+    @Autowired
+    private CampaignBudgetRepository campaignBudgetRepository;
+
     @BeforeEach
     void cleanRepositories() {
+        commissionRepository.deleteAll();
         clickRepository.deleteAll();
         participationRepository.deleteAll();
+        campaignBudgetRepository.deleteAll();
     }
 
     @Test

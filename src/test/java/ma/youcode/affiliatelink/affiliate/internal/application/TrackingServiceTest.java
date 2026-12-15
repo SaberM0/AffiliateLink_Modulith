@@ -51,6 +51,9 @@ class TrackingServiceTest {
     @Mock
     private OfferApi offerApi;
 
+    @Mock
+    private CommissionService commissionService;
+
     private TrackingService trackingService;
 
     @BeforeEach
@@ -58,7 +61,9 @@ class TrackingServiceTest {
         AffiliateProperties properties = new AffiliateProperties();
         properties.setIpPepper("test-pepper");
         Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-        trackingService = new TrackingService(participationRepository, clickRepository, offerApi, properties, fixedClock);
+        trackingService = new TrackingService(
+                participationRepository, clickRepository, offerApi, properties, commissionService, fixedClock
+        );
     }
 
     @Test
@@ -164,6 +169,28 @@ class TrackingServiceTest {
                 });
 
         verify(clickRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Campagne CPC : un clic facturable déclenche la création de commission, un clic répété non")
+    void shouldCreateCommissionOnlyForBillableClickOnCpcCampaign() {
+        Participation participation = participation(ParticipationStatus.ACTIVE);
+        CampaignDto cpcCampaign = new CampaignDto(
+                42L, 10L, "Sérum éclat", null, null,
+                new BigDecimal("1000"), PayoutModel.CPC, new BigDecimal("400"),
+                CampaignStatus.ACTIVE, 9L, "https://brand.example/serum"
+        );
+        when(participationRepository.findByAffiliateCode("affiliate-code")).thenReturn(Optional.of(participation));
+        when(offerApi.getCampaign(42L)).thenReturn(Optional.of(cpcCampaign));
+        when(clickRepository.existsByParticipationIdAndIpHashAndBillableTrueAndCreatedAtAfter(any(), any(), any()))
+                .thenReturn(false)
+                .thenReturn(true);
+        when(clickRepository.save(any(Click.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        trackingService.registerClick("affiliate-code", "203.0.113.5");
+        trackingService.registerClick("affiliate-code", "203.0.113.5");
+
+        verify(commissionService).createForBillableClick(any(Click.class), eq(7L), eq(cpcCampaign));
     }
 
     private static Participation participation(ParticipationStatus status) {
