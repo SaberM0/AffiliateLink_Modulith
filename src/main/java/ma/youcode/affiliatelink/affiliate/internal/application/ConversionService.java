@@ -11,7 +11,6 @@ import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.Pa
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.web.PostbackRequest;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
-import ma.youcode.affiliatelink.offer.entity.PayoutModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -97,7 +96,7 @@ public class ConversionService {
                         "La campagne associée au clic est introuvable."
                 ));
 
-        if (!isCompatible(request.type(), campaign.payoutModel())) {
+        if (!isCompatible(request.type(), campaign)) {
             throw new ParticipationException(
                     HttpStatus.CONFLICT,
                     "INCOMPATIBLE_CONVERSION_TYPE",
@@ -105,7 +104,7 @@ public class ConversionService {
             );
         }
 
-        if (campaign.payoutModel() == PayoutModel.CPA_PERCENT && request.amount() == null) {
+        if (campaign.isCpaPercent() && request.amount() == null) {
             throw new ParticipationException(
                     HttpStatus.BAD_REQUEST,
                     "ORDER_AMOUNT_REQUIRED",
@@ -135,12 +134,14 @@ public class ConversionService {
         return new PostbackResult(toResponse(saved), true);
     }
 
-    private static boolean isCompatible(ConversionType type, PayoutModel payoutModel) {
-        return switch (payoutModel) {
-            case CPL -> type == ConversionType.LEAD;
-            case CPA_FIXED, CPA_PERCENT -> type == ConversionType.SALE;
-            case CPC -> false;
-        };
+    private static boolean isCompatible(ConversionType type, CampaignDto campaign) {
+        if (campaign.isCpl()) {
+            return type == ConversionType.LEAD;
+        }
+        if (campaign.isCpaFixed() || campaign.isCpaPercent()) {
+            return type == ConversionType.SALE;
+        }
+        return false;
     }
 
     private static ConversionResponse toResponse(Conversion conversion) {

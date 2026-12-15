@@ -25,4 +25,20 @@ public record CampaignDto(
     public boolean isActive() {
         return status == CampaignStatus.ACTIVE;
     }
+
+    public boolean isCpc() {
+        return payoutModel == PayoutModel.CPC;
+    }
+
+    public boolean isCpl() {
+        return payoutModel == PayoutModel.CPL;
+    }
+
+    public boolean isCpaFixed() {
+        return payoutModel == PayoutModel.CPA_FIXED;
+    }
+
+    public boolean isCpaPercent() {
+        return payoutModel == PayoutModel.CPA_PERCENT;
+    }
 }
