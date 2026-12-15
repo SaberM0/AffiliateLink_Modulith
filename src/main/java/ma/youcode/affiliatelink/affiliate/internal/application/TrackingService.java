@@ -34,25 +34,30 @@ public class TrackingService {
     private final ClickRepository clickRepository;
     private final OfferApi offerApi;
     private final AffiliateProperties affiliateProperties;
+    private final CommissionService commissionService;
     private final Clock clock;
 
     @Autowired
     public TrackingService(ParticipationRepository participationRepository,
                            ClickRepository clickRepository,
                            OfferApi offerApi,
-                           AffiliateProperties affiliateProperties) {
-        this(participationRepository, clickRepository, offerApi, affiliateProperties, Clock.systemUTC());
+                           AffiliateProperties affiliateProperties,
+                           CommissionService commissionService) {
+        this(participationRepository, clickRepository, offerApi, affiliateProperties,
+                commissionService, Clock.systemUTC());
     }
 
     TrackingService(ParticipationRepository participationRepository,
                     ClickRepository clickRepository,
                     OfferApi offerApi,
                     AffiliateProperties affiliateProperties,
+                    CommissionService commissionService,
                     Clock clock) {
         this.participationRepository = participationRepository;
         this.clickRepository = clickRepository;
         this.offerApi = offerApi;
         this.affiliateProperties = affiliateProperties;
+        this.commissionService = commissionService;
         this.clock = clock;
     }
 
@@ -108,6 +113,10 @@ public class TrackingService {
                 billable,
                 now
         ));
+
+        if (campaign.isCpc() && click.isBillable()) {
+            commissionService.createForBillableClick(click, participation.getPublisherId(), campaign);
+        }
 
         return new RedirectInfo(campaign.destinationUrl(), click.getClickId());
     }

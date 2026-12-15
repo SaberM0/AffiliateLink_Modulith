@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import ma.youcode.affiliatelink.affiliate.api.ConversionType;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Click;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Participation;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CampaignBudgetRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ClickRepository;
+import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CommissionRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ConversionRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
 import ma.youcode.affiliatelink.common.CurrentUser;
@@ -63,11 +65,19 @@ class PostbackControllerIT extends PostgresContainerSupport {
     @Autowired
     private ConversionRepository conversionRepository;
 
+    @Autowired
+    private CommissionRepository commissionRepository;
+
+    @Autowired
+    private CampaignBudgetRepository campaignBudgetRepository;
+
     @BeforeEach
     void clean() {
+        commissionRepository.deleteAll();
         conversionRepository.deleteAll();
         clickRepository.deleteAll();
         participationRepository.deleteAll();
+        campaignBudgetRepository.deleteAll();
     }
 
     @Test
