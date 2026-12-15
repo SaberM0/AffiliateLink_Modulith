@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,25 +36,34 @@ public class ConversionService {
     private final ClickRepository clickRepository;
     private final ParticipationRepository participationRepository;
     private final OfferApi offerApi;
+    private final BudgetService budgetService;
+    private final CommissionService commissionService;
     private final Clock clock;
 
     @Autowired
     public ConversionService(ConversionRepository conversionRepository,
                              ClickRepository clickRepository,
                              ParticipationRepository participationRepository,
-                             OfferApi offerApi) {
-        this(conversionRepository, clickRepository, participationRepository, offerApi, Clock.systemUTC());
+                             OfferApi offerApi,
+                             BudgetService budgetService,
+                             CommissionService commissionService) {
+        this(conversionRepository, clickRepository, participationRepository, offerApi,
+                budgetService, commissionService, Clock.systemUTC());
     }
 
     ConversionService(ConversionRepository conversionRepository,
                       ClickRepository clickRepository,
                       ParticipationRepository participationRepository,
                       OfferApi offerApi,
+                      BudgetService budgetService,
+                      CommissionService commissionService,
                       Clock clock) {
         this.conversionRepository = conversionRepository;
         this.clickRepository = clickRepository;
         this.participationRepository = participationRepository;
         this.offerApi = offerApi;
+        this.budgetService = budgetService;
+        this.commissionService = commissionService;
         this.clock = clock;
     }
 
@@ -119,6 +129,9 @@ public class ConversionService {
                         "La participation associée au clic est introuvable."
                 ));
 
+        BigDecimal commissionAmount = commissionService.calculateAmount(campaign, request.amount());
+        budgetService.reserveForPostback(campaign, commissionAmount);
+
         Conversion saved = conversionRepository.save(new Conversion(
                 click.getClickId(),
                 participation.getId(),
@@ -130,6 +143,8 @@ public class ConversionService {
                 request.amount(),
                 now
         ));
+
+        commissionService.createCommissionForConversion(saved, commissionAmount);
 
         return new PostbackResult(toResponse(saved), true);
     }
