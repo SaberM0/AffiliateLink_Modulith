@@ -14,9 +14,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,5 +77,30 @@ class OfferApiImplTest {
 
         // Then
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("getCampaignsByAdvertiserId mappe la page publique et conserve sa pagination")
+    void shouldReturnPagedCampaignDtosForAdvertiser() {
+        Offre offre = new Offre(1L, "Offre", "Desc", "https://url.com", Niche.TECH);
+        offre.setId(5L);
+        Campaign campaign = new Campaign(
+                offre, "Campagne API", LocalDate.now(), LocalDate.now().plusDays(10),
+                new BigDecimal("500"), PayoutModel.CPC, new BigDecimal("0.50")
+        );
+        campaign.setId(12L);
+        PageRequest pageable = PageRequest.of(1, 1, Sort.by("id").ascending());
+        when(campaignRepository.findAllByAdvertiserId(1L, pageable))
+                .thenReturn(new PageImpl<>(List.of(campaign), pageable, 2));
+
+        Page<CampaignDto> result = offerApi.getCampaignsByAdvertiserId(1L, pageable);
+
+        assertThat(result.getTotalElements()).isEqualTo(2);
+        assertThat(result.getTotalPages()).isEqualTo(2);
+        assertThat(result.getNumber()).isEqualTo(1);
+        assertThat(result.getContent())
+                .extracting(CampaignDto::id)
+                .containsExactly(12L);
+        assertThat(result.getContent().get(0).advertiserId()).isEqualTo(1L);
     }
 }
