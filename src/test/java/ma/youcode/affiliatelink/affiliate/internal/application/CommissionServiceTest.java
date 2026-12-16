@@ -193,6 +193,21 @@ class CommissionServiceTest {
     }
 
     @Test
+    @DisplayName("Scénario 5.1 : une commission validée ne peut plus changer de statut")
+    void shouldRejectDecisionForAlreadyValidatedCommission() {
+        Commission commission = pendingCommission();
+        commission.validate(FIXED_NOW);
+        when(commissionRepository.findByIdForUpdate(commission.getId())).thenReturn(Optional.of(commission));
+
+        assertThatThrownBy(() -> commissionService.decide(
+                10L, commission.getId(), CommissionDecision.REFUSER, "commande annulée"
+        ))
+                .isInstanceOf(BusinessRuleViolationException.class);
+        verify(commissionRepository, never()).save(any());
+        verify(budgetService, never()).release(any(), any());
+    }
+
+    @Test
     @DisplayName("Refuser une commission sans motif est une violation de règle métier")
     void shouldRejectRefusalWithoutReason() {
         Commission commission = pendingCommission();

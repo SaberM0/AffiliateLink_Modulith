@@ -175,6 +175,39 @@ class CommissionControllerWebMvcTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    @DisplayName("Scénario 5.1 : tenter de modifier une commission VALIDEE reçoit 409")
+    void shouldReturn409ForAlreadyValidatedCommission() throws Exception {
+        UUID commissionId = UUID.randomUUID();
+        when(commissionService.decide(10L, commissionId, CommissionDecision.VALIDER, null))
+                .thenThrow(new BusinessRuleViolationException(
+                        "Une commission déjà validée ou refusée ne peut plus changer de statut."
+                ));
+
+        mockMvc.perform(patch("/api/v1/commissions/{id}", commissionId)
+                        .with(user(ADVERTISER_SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CommissionDecisionRequest(CommissionDecision.VALIDER, null))))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("Un refus sans motif reçoit 409")
+    void shouldReturn409WhenRefusalHasNoReason() throws Exception {
+        UUID commissionId = UUID.randomUUID();
+        when(commissionService.decide(10L, commissionId, CommissionDecision.REFUSER, null))
+                .thenThrow(new BusinessRuleViolationException("Le motif du refus est obligatoire."));
+
+        mockMvc.perform(patch("/api/v1/commissions/{id}", commissionId)
+                        .with(user(ADVERTISER_SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CommissionDecisionRequest(CommissionDecision.REFUSER, null))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Le motif du refus est obligatoire."));
+    }
+
     private static Commission commission(UUID commissionId) {
         Commission commission = new Commission(
                 1L,
