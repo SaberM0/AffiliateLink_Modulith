@@ -16,6 +16,8 @@ spring:
 app:
   affiliate:
     ip-pepper: test-pepper
+    postback:
+      max-requests-per-minute: 5
   security:
     jwt:
       secret: dGVzdC1vbmx5LWp3dC1rZXktbXVzdC1iZS1hdC1sZWFzdC0zMi1ieXRlcw==

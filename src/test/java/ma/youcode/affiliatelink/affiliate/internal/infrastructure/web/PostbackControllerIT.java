@@ -2,6 +2,7 @@ package ma.youcode.affiliatelink.affiliate.internal.infrastructure.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ma.youcode.affiliatelink.affiliate.api.ConversionType;
+import ma.youcode.affiliatelink.affiliate.internal.application.AffiliateProperties;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Click;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Participation;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CampaignBudgetRepository;
@@ -22,12 +23,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,13 +46,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(PostbackControllerIT.PostbackRateLimiterTestConfiguration.class)
 class PostbackControllerIT extends PostgresContainerSupport {
 
+    private static final Instant RATE_LIMIT_START = Instant.parse("2026-12-16T10:00:00Z");
     private static final CurrentUser SALMA = new CurrentUser(10L, "salma@brand.ma", "pw", Role.ADVERTISER, true);
     private static final CurrentUser KARIM = new CurrentUser(20L, "karim@brand.ma", "pw", Role.ADVERTISER, true);
     private static final CurrentUser AMINE = new CurrentUser(30L, "amine@pub.ma", "pw", Role.PUBLISHER, true);
@@ -52,6 +65,9 @@ class PostbackControllerIT extends PostgresContainerSupport {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private MutableClock rateLimitClock;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -73,6 +89,7 @@ class PostbackControllerIT extends PostgresContainerSupport {
 
     @BeforeEach
     void clean() {
+        rateLimitClock.advance(Duration.ofSeconds(61));
         commissionRepository.deleteAll();
         conversionRepository.deleteAll();
         clickRepository.deleteAll();
@@ -107,6 +124,85 @@ class PostbackControllerIT extends PostgresContainerSupport {
                 .andExpect(jsonPath("$.orderId").value("CMD-1001"));
 
         assertThat(conversionRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("US7 : cinq replays autorisés, sixième refusé, quotas advertiser isolés et fenêtre expirée")
+    void shouldRateLimitIdempotentPostbacksPerAdvertiser() throws Exception {
+        Participation salmaParticipation = participationRepository.save(
+                new Participation(30L, 1L, "SALMARATE000001")
+        );
+        UUID salmaClickId = UUID.randomUUID();
+        clickRepository.save(new Click(
+                salmaParticipation.getId(), 1L, SALMA.profileId(), "0".repeat(64),
+                salmaClickId, true, Instant.now()
+        ));
+        mockCampaign(1L, SALMA.profileId(), PayoutModel.CPA_FIXED);
+
+        Participation karimParticipation = participationRepository.save(
+                new Participation(30L, 2L, "KARIMRATE000001")
+        );
+        UUID karimClickId = UUID.randomUUID();
+        clickRepository.save(new Click(
+                karimParticipation.getId(), 2L, KARIM.profileId(), "0".repeat(64),
+                karimClickId, true, Instant.now()
+        ));
+        mockCampaign(2L, KARIM.profileId(), PayoutModel.CPA_FIXED);
+
+        PostbackRequest salmaRequest = new PostbackRequest(
+                salmaClickId, "CMD-US7-SALMA", ConversionType.SALE, null
+        );
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(salmaRequest)))
+                .andExpect(status().isCreated());
+
+        assertThat(conversionRepository.count()).isEqualTo(1);
+        rateLimitClock.advance(Duration.ofSeconds(60));
+
+        for (int request = 0; request < 5; request++) {
+            mockMvc.perform(post("/api/v1/postbacks")
+                            .with(user(SALMA))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(salmaRequest)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.orderId").value("CMD-US7-SALMA"));
+        }
+
+        assertThat(conversionRepository.count()).isEqualTo(1);
+
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(salmaRequest)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
+                .andExpect(jsonPath("$.status").value(429))
+                .andExpect(jsonPath("$.title").value("Too Many Requests"))
+                .andExpect(jsonPath("$.detail").value("La limite de déclarations par minute est atteinte."))
+                .andExpect(jsonPath("$.instance").value("/api/v1/postbacks"))
+                .andExpect(jsonPath("$.code").value("POSTBACK_RATE_LIMIT_EXCEEDED"));
+
+        assertThat(conversionRepository.count()).isEqualTo(1);
+
+        PostbackRequest karimRequest = new PostbackRequest(
+                karimClickId, "CMD-US7-KARIM", ConversionType.SALE, null
+        );
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(KARIM))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(karimRequest)))
+                .andExpect(status().isCreated());
+
+        rateLimitClock.advance(Duration.ofSeconds(60));
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(salmaRequest)))
+                .andExpect(status().isOk());
+
+        assertThat(conversionRepository.count()).isEqualTo(2);
     }
 
     @Test
@@ -161,5 +257,51 @@ class PostbackControllerIT extends PostgresContainerSupport {
                 new BigDecimal("1000"), model, new BigDecimal("50"),
                 CampaignStatus.ACTIVE, advertiserId, "https://brand.ma"
         )));
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class PostbackRateLimiterTestConfiguration {
+
+        @Bean
+        MutableClock rateLimitTestClock() {
+            return new MutableClock(RATE_LIMIT_START);
+        }
+
+        @Bean
+        @Primary
+        PostbackRateLimiter testPostbackRateLimiter(AffiliateProperties properties, MutableClock clock) {
+            return new PostbackRateLimiter(properties.getPostback().getMaxRequestsPerMinute(), clock);
+        }
+    }
+
+    static final class MutableClock extends Clock {
+
+        private Instant instant;
+
+        MutableClock(Instant instant) {
+            this.instant = instant;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            if (!ZoneOffset.UTC.equals(zone)) {
+                throw new UnsupportedOperationException("MutableClock ne prend en charge que UTC.");
+            }
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
+
+        void advance(Duration duration) {
+            instant = instant.plus(duration);
+        }
     }
 }

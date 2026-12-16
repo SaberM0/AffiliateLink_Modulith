@@ -38,6 +38,8 @@ server:
 app:
   affiliate:
     ip-pepper: ${AFFILIATE_IP_PEPPER:default-pepper}
+    postback:
+      max-requests-per-minute: ${AFFILIATE_POSTBACK_MAX_REQUESTS_PER_MINUTE}
   security:
     jwt:
       secret: ${JWT_SECRET}

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 public class AffiliateProperties {
 
     private String ipPepper = "default-pepper";
+    private final Postback postback = new Postback();
 
     public String getIpPepper() {
         return ipPepper;
@@ -18,5 +19,22 @@ public class AffiliateProperties {
 
     public void setIpPepper(String ipPepper) {
         this.ipPepper = ipPepper;
+    }
+
+    public Postback getPostback() {
+        return postback;
+    }
+
+    public static class Postback {
+
+        private Integer maxRequestsPerMinute;
+
+        public Integer getMaxRequestsPerMinute() {
+            return maxRequestsPerMinute;
+        }
+
+        public void setMaxRequestsPerMinute(Integer maxRequestsPerMinute) {
+            this.maxRequestsPerMinute = maxRequestsPerMinute;
+        }
     }
 }
