@@ -9,10 +9,12 @@ import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.Cl
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CommissionRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ConversionRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
+import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -97,6 +99,15 @@ public class DashboardService {
 
         Map<Long, AdvertiserCampaign> aggregated = aggregateAdvertiserCampaigns(campaigns.getContent());
         return campaigns.map(campaign -> aggregated.get(campaign.id()));
+    }
+
+    public AdvertiserCampaign getAdvertiserCampaign(Long advertiserId, Long campaignId) {
+        CampaignDto campaign = offerApi.getCampaign(campaignId)
+                .orElseThrow(() -> new ResourceNotFoundException("Campagne", campaignId));
+        if (!advertiserId.equals(campaign.advertiserId())) {
+            throw new AccessDeniedException("La campagne appartient à un autre annonceur.");
+        }
+        return aggregateAdvertiserCampaigns(List.of(campaign)).get(campaignId);
     }
 
     private Map<Long, AdvertiserCampaign> aggregateAdvertiserCampaigns(List<CampaignDto> campaigns) {

@@ -20,13 +20,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -123,5 +126,18 @@ class DashboardServiceTest {
 
         assertThat(result.getContent().get(0).totalBudget()).isEqualByComparingTo("1000.00");
         assertThat(result.getContent().get(0).committedBudget()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void shouldRejectAdvertiserRequestForCampaignOwnedBySomeoneElse() {
+        CampaignDto foreignCampaign = new CampaignDto(
+                42L, 5L, "Campagne étrangère", null, null,
+                new BigDecimal("1000.00"), PayoutModel.CPA_FIXED, new BigDecimal("50.00"),
+                CampaignStatus.ACTIVE, 99L, "https://brand.ma"
+        );
+        when(offerApi.getCampaign(42L)).thenReturn(Optional.of(foreignCampaign));
+
+        assertThatThrownBy(() -> dashboardService.getAdvertiserCampaign(10L, 42L))
+                .isInstanceOf(AccessDeniedException.class);
     }
 }
