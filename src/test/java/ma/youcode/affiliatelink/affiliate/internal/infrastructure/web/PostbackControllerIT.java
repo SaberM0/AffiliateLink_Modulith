@@ -16,6 +16,7 @@ import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
 import ma.youcode.affiliatelink.offer.entity.PayoutModel;
+import ma.youcode.affiliatelink.profile.ProfileApi;
 import ma.youcode.affiliatelink.support.PostgresContainerSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,6 +63,9 @@ class PostbackControllerIT extends PostgresContainerSupport {
 
     @MockitoBean
     private OfferApi offerApi;
+
+    @MockitoBean
+    private ProfileApi profileApi;
 
     @Autowired
     private MockMvc mockMvc;
@@ -124,6 +128,86 @@ class PostbackControllerIT extends PostgresContainerSupport {
                 .andExpect(jsonPath("$.orderId").value("CMD-1001"));
 
         assertThat(conversionRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Postback inédit d'un advertiser suspendu -> 409 sans réservation ni écriture")
+    void shouldRejectNewPostbackForSuspendedAdvertiser() throws Exception {
+        Participation participation = participationRepository.save(new Participation(30L, 1L, "SUSPEND123456789"));
+        UUID clickId = UUID.randomUUID();
+        clickRepository.save(new Click(
+                participation.getId(), 1L, SALMA.profileId(), "0".repeat(64), clickId, true, Instant.now()
+        ));
+        mockCampaign(1L, SALMA.profileId(), PayoutModel.CPA_FIXED);
+        when(profileApi.lockAdvertiserAndIsActive(SALMA.profileId())).thenReturn(false);
+
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new PostbackRequest(clickId, "CMD-SUSPENDED", ConversionType.SALE, null)
+                        )))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ADVERTISER_NOT_ACTIVE"));
+
+        assertThat(conversionRepository.count()).isZero();
+        assertThat(commissionRepository.count()).isZero();
+        assertThat(campaignBudgetRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("Postback inédit sur campagne arrêtée -> 409 sans réservation ni écriture")
+    void shouldRejectNewPostbackForInactiveCampaign() throws Exception {
+        Participation participation = participationRepository.save(new Participation(30L, 1L, "PAUSED1234567890"));
+        UUID clickId = UUID.randomUUID();
+        clickRepository.save(new Click(
+                participation.getId(), 1L, SALMA.profileId(), "0".repeat(64), clickId, true, Instant.now()
+        ));
+        mockCampaign(1L, SALMA.profileId(), PayoutModel.CPA_FIXED, CampaignStatus.ARCHIVED);
+        when(profileApi.lockAdvertiserAndIsActive(SALMA.profileId())).thenReturn(true);
+
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new PostbackRequest(clickId, "CMD-ARCHIVED", ConversionType.SALE, null)
+                        )))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAMPAIGN_NOT_ACTIVE"));
+
+        assertThat(conversionRepository.count()).isZero();
+        assertThat(commissionRepository.count()).isZero();
+        assertThat(campaignBudgetRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("Replay après suspension conserve 200 sans demander un verrou de statut")
+    void shouldReturnExistingConversionAfterAdvertiserSuspension() throws Exception {
+        Participation participation = participationRepository.save(new Participation(30L, 1L, "REPLAY1234567890"));
+        UUID clickId = UUID.randomUUID();
+        clickRepository.save(new Click(
+                participation.getId(), 1L, SALMA.profileId(), "0".repeat(64), clickId, true, Instant.now()
+        ));
+        mockCampaign(1L, SALMA.profileId(), PayoutModel.CPA_FIXED);
+        PostbackRequest request = new PostbackRequest(clickId, "CMD-REPLAY-SUSPEND", ConversionType.SALE, null);
+        when(profileApi.lockAdvertiserAndIsActive(SALMA.profileId())).thenReturn(true);
+
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+
+        when(profileApi.lockAdvertiserAndIsActive(SALMA.profileId())).thenReturn(false);
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+
+        assertThat(conversionRepository.count()).isEqualTo(1);
+        assertThat(commissionRepository.count()).isEqualTo(1);
+        assertThat(campaignBudgetRepository.count()).isEqualTo(1);
     }
 
     @Test
@@ -252,11 +336,18 @@ class PostbackControllerIT extends PostgresContainerSupport {
     }
 
     private void mockCampaign(Long campaignId, Long advertiserId, PayoutModel model) {
-        when(offerApi.getCampaign(campaignId)).thenReturn(Optional.of(new CampaignDto(
+        mockCampaign(campaignId, advertiserId, model, CampaignStatus.ACTIVE);
+    }
+
+    private void mockCampaign(Long campaignId, Long advertiserId, PayoutModel model, CampaignStatus status) {
+        CampaignDto campaign = new CampaignDto(
                 campaignId, 1L, "Campagne", null, null,
                 new BigDecimal("1000"), model, new BigDecimal("50"),
-                CampaignStatus.ACTIVE, advertiserId, "https://brand.ma"
-        )));
+                status, advertiserId, "https://brand.ma"
+        );
+        when(offerApi.getCampaign(campaignId)).thenReturn(Optional.of(campaign));
+        when(offerApi.lockCampaignForUpdate(campaignId)).thenReturn(Optional.of(campaign));
+        when(profileApi.lockAdvertiserAndIsActive(advertiserId)).thenReturn(true);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

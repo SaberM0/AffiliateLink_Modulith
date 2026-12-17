@@ -2,6 +2,7 @@ package ma.youcode.affiliatelink.affiliate.internal.application;
 
 import ma.youcode.affiliatelink.affiliate.api.ParticipationResponse;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Participation;
+import ma.youcode.affiliatelink.affiliate.internal.domain.ParticipationStatus;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
 import ma.youcode.affiliatelink.offer.OfferApi;
 import ma.youcode.affiliatelink.profile.ProfileApi;
@@ -42,7 +43,7 @@ public class ParticipationService {
             );
         }
 
-        var campaign = offerApi.getCampaign(campaignId)
+        var campaign = offerApi.lockCampaignForUpdate(campaignId)
                 .orElseThrow(() -> new ParticipationException(
                         HttpStatus.NOT_FOUND,
                         "CAMPAIGN_NOT_FOUND",
@@ -75,6 +76,14 @@ public class ParticipationService {
                 participation.getAffiliateCode(),
                 "/r/" + participation.getAffiliateCode()
         );
+    }
+
+    public void disableActiveForCampaign(Long campaignId) {
+        var activeParticipations = participationRepository.findByCampaignIdAndStatus(
+                campaignId, ParticipationStatus.ACTIVE
+        );
+        activeParticipations.forEach(Participation::deactivate);
+        participationRepository.saveAll(activeParticipations);
     }
 
     private String generateAvailableCode() {

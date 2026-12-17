@@ -1,5 +1,7 @@
 package ma.youcode.affiliatelink.profile;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import ma.youcode.affiliatelink.common.exception.EmailAlreadyExistsException;
 import ma.youcode.affiliatelink.profile.entity.Admin;
 import ma.youcode.affiliatelink.profile.entity.Advertiser;
@@ -13,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -32,17 +35,20 @@ class ProfileApiImpl implements ProfileApi {
     private final PublisherRepository publisherRepository;
     private final AdminRepository adminRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EntityManager entityManager;
 
     ProfileApiImpl(ProfileRepository profileRepository,
                    AdvertiserRepository advertiserRepository,
                    PublisherRepository publisherRepository,
                    AdminRepository adminRepository,
-                   PasswordEncoder passwordEncoder) {
+                   PasswordEncoder passwordEncoder,
+                   EntityManager entityManager) {
         this.profileRepository = profileRepository;
         this.advertiserRepository = advertiserRepository;
         this.publisherRepository = publisherRepository;
         this.adminRepository = adminRepository;
         this.passwordEncoder = passwordEncoder;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -50,6 +56,17 @@ class ProfileApiImpl implements ProfileApi {
         log.debug("Vérification du statut actif pour le profil ID : {}", profileId);
         return profileRepository.findById(profileId)
                 .map(p -> p.getStatus() == ProfileStatus.ACTIVE)
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = false)
+    public boolean lockAdvertiserAndIsActive(Long advertiserId) {
+        return profileRepository.findByIdForUpdate(advertiserId)
+                .map(profile -> {
+                    entityManager.refresh(profile, LockModeType.PESSIMISTIC_WRITE);
+                    return profile instanceof Advertiser && profile.getStatus() == ProfileStatus.ACTIVE;
+                })
                 .orElse(false);
     }
 

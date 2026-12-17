@@ -15,4 +15,6 @@ public interface CampaignService {
     List<CampaignResponse> getActiveCampaigns();
 
     void pauseActiveCampaignsForAdvertiser(Long advertiserId);
+
+    void pauseCampaignForBudgetExhaustion(Long campaignId);
 }

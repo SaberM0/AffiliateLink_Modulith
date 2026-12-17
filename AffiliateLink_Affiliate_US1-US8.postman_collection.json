@@ -1,0 +1,2568 @@
+{
+  "info": {
+    "name": "AffiliateLink — Module Affiliate (US1–US8)",
+    "_postman_id": "84fdc058-f8e5-4a48-88c7-ee859b4635ac",
+    "description": "Collection de tests fonctionnels basée sur le brief AffiliateLink (16 pages). IMPORTANT: le brief définit les scénarios et statuts attendus, mais ne spécifie pas les mappings HTTP ni tous les DTO. Les routes proposées ci-dessous sont donc des conventions de test à aligner sur les @RequestMapping/@PostMapping réellement présents. Les dashboards utilisent les routes confirmées dans le contexte projet : GET /api/v1/dashboard/participations, GET /api/v1/dashboard/campaigns, GET /api/v1/dashboard/campaigns/{campaignId}. Fournir manuellement les JWT des comptes PUBLISHER (Amine), ADVERTISER (Salma), ADMIN (Kenza) et éventuellement un publisher PENDING. Les IDs et codes sont des variables à remplacer par des données de fixture réelles.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 — Préparation / identité",
+      "item": [
+        {
+          "name": "Vérifier le token Publisher (Amine)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profiles/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profiles",
+                "me"
+              ]
+            },
+            "description": "Optionnel : route indicative du module profile, à adapter. Sert uniquement à vérifier le JWT."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vérifier le token Advertiser (Salma)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profiles/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profiles",
+                "me"
+              ]
+            },
+            "description": "Optionnel : route indicative du module profile, à adapter."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vérifier le token Admin (Kenza)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profiles/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profiles",
+                "me"
+              ]
+            },
+            "description": "Optionnel : route indicative du module profile, à adapter."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US1 — Participation",
+      "item": [
+        {
+          "name": "US1.1 — Amine rejoint une campagne active",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/campaigns/{{activeCpaCampaignId}}/participations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "campaigns",
+                "{{activeCpaCampaignId}}",
+                "participations"
+              ]
+            },
+            "description": "Route/response proposées. Attendu: 201 et lien d'affiliation unique.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "try { const d = pm.response.json(); const v = d.id; if (v !== undefined && v !== null) pm.collectionVariables.set('participationId', v); } catch(e) {}",
+                  "try { const d = pm.response.json(); const v = d.affiliateCode; if (v !== undefined && v !== null) pm.collectionVariables.set('affiliateCode', v); } catch(e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1.2 — Nora PENDING ne peut pas participer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{pendingPublisherToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/campaigns/{{activeCpaCampaignId}}/participations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "campaigns",
+                "{{activeCpaCampaignId}}",
+                "participations"
+              ]
+            },
+            "description": "Attendu selon US1: 409 publisher non actif.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1.3 — Salma advertiser ne peut pas participer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/campaigns/{{activeCpaCampaignId}}/participations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "campaigns",
+                "{{activeCpaCampaignId}}",
+                "participations"
+              ]
+            },
+            "description": "Attendu selon US1: 403 rôle incorrect.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1.4 — Double participation refusée",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/campaigns/{{activeCpaCampaignId}}/participations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "campaigns",
+                "{{activeCpaCampaignId}}",
+                "participations"
+              ]
+            },
+            "description": "À exécuter après US1.1.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1.5 — Campagne en pause refusée",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/campaigns/{{pausedCampaignId}}/participations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "campaigns",
+                "{{pausedCampaignId}}",
+                "participations"
+              ]
+            },
+            "description": "Attendu selon US1: 409 campagne inactive.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US1.6 — Lister mes participations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/participations/me?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "participations",
+                "me?page=0&size=10"
+              ]
+            },
+            "description": "Route indicative utile pour récupérer les participations et codes."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US2 — Clic et redirection",
+      "item": [
+        {
+          "name": "US2.1 — Clic sur le lien affilié (302)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{affiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{affiliateCode}}"
+              ]
+            },
+            "description": "Public. Vérifier Location vers la destination et présence de aff_click_id dans l'URL. Postman: désactiver Follow redirects pour observer le 302 et l'en-tête Location."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 302', function () { pm.response.to.have.status(302); });",
+                  "try { const d = pm.response.json(); const v = pm.response.headers.get('Location'); if (v !== undefined && v !== null) pm.collectionVariables.set('lastLocation', v); } catch(e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US2.2 — Code affilié inconnu (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{unknownAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{unknownAffiliateCode}}"
+              ]
+            },
+            "description": "Aucun clic ne doit être créé."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US2.3 — Même visiteur après 2 minutes (302 non facturable)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{affiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{affiliateCode}}"
+              ]
+            },
+            "description": "Réutiliser la même identité visiteur/IP que US2.1. Nouveau aff_click_id; clic non facturable. Conserver le même cookie si le mécanisme l'utilise. Postman: désactiver Follow redirects pour observer le 302 et l'en-tête Location."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 302', function () { pm.response.to.have.status(302); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US2.4 — Même visiteur après 15 minutes (302 facturable)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{affiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{affiliateCode}}"
+              ]
+            },
+            "description": "À exécuter après attente réelle >10 minutes, avec même IP/identité visiteur. Postman: désactiver Follow redirects pour observer le 302 et l'en-tête Location."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 302', function () { pm.response.to.have.status(302); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US2.5 — Lien d'une campagne inactive (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{inactiveAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{inactiveAffiliateCode}}"
+              ]
+            },
+            "description": "Après mise en pause/archivage de la campagne ou désactivation de participation."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US3 — Postback / conversions",
+      "item": [
+        {
+          "name": "US3.1 — Advertiser déclare une vente (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Route et champs à aligner sur PostbackController/DTO. clickId vient de aff_click_id dans la Location de US2.1.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "try { const d = pm.response.json(); const v = d.id; if (v !== undefined && v !== null) pm.collectionVariables.set('conversionId', v); } catch(e) {}",
+                  "try { const d = pm.response.json(); const v = d.commissionId; if (v !== undefined && v !== null) pm.collectionVariables.set('commissionId', v); } catch(e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3.2 — Même postback renvoyé (200 idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Même clickId + orderNumber + type; aucune seconde conversion/commission.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3.3 — ClickId inconnu (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"00000000-0000-4000-8000-000000000000\",\n  \"orderNumber\": \"CMD-UNKNOWN\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3.4 — Clic d'une autre marque (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{otherAdvertiserClickId}}\",\n  \"orderNumber\": \"CMD-FOREIGN\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3.5 — Clic de plus de 30 jours (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickIdOlderThan30Days}}\",\n  \"orderNumber\": \"CMD-OLD\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3.6 — Type incompatible avec campagne CPA (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Pour une campagne configurée CPA vente, envoyer LEAD/inscription.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-WRONG-TYPE\",\n  \"type\": \"LEAD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US3.7 — Publisher ne peut pas déclarer (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US4 — Commissions et budget",
+      "item": [
+        {
+          "name": "US4.1 — Vérifier commission créée EN_ATTENTE",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/commissions/{{commissionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "commissions",
+                "{{commissionId}}"
+              ]
+            },
+            "description": "Route indicative; vérifier montant 50 MAD et statut EN_ATTENTE."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US4.2 — Clic facturable CPC génère commission",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{cpcAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{cpcAffiliateCode}}"
+              ]
+            },
+            "description": "Utiliser une campagne CPC avec 400 MAD par clic facturable; désactiver Follow redirects. Postman: désactiver Follow redirects pour observer le 302 et l'en-tête Location."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 302', function () { pm.response.to.have.status(302); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US4.3 — Clic répété non facturable ne génère pas commission",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{cpcAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{cpcAffiliateCode}}"
+              ]
+            },
+            "description": "Même IP dans les 10 minutes; vérifier aucune commission supplémentaire. Postman: désactiver Follow redirects pour observer le 302 et l'en-tête Location."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 302', function () { pm.response.to.have.status(302); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US4.4 — Budget insuffisant refuse la conversion (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Préparer une campagne dont le budget restant est inférieur au montant de commission.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{lastEligibleClickId}}\",\n  \"orderNumber\": \"CMD-BUDGET-INSUFFICIENT\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US4.5 — Consulter le budget de campagne",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/campaigns/{{activeCpaCampaignId}}/budget",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "campaigns",
+                "{{activeCpaCampaignId}}",
+                "budget"
+              ]
+            },
+            "description": "Route indicative. Vérifier total engagé/restant selon l'API Offer/Budget réellement exposée."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US5 — Décision commission",
+      "item": [
+        {
+          "name": "US5.1 — Advertiser valide une commission",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/commissions/{{commissionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "commissions",
+                "{{commissionId}}"
+              ]
+            },
+            "description": "Route/body indicatives. La commission doit être EN_ATTENTE.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"VALIDER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US5.2 — Déclarer CMD-1002 pour scénario de refus",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{secondClickId}}\",\n  \"orderNumber\": \"CMD-1002\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "try { const d = pm.response.json(); const v = d.commissionId; if (v !== undefined && v !== null) pm.collectionVariables.set('commissionToRejectId', v); } catch(e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US5.3 — Publisher ne peut pas valider sa commission (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/commissions/{{commissionToRejectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "commissions",
+                "{{commissionToRejectId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"VALIDER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US5.4 — Mauvais advertiser ne peut pas refuser (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{otherAdvertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/commissions/{{commissionToRejectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "commissions",
+                "{{commissionToRejectId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"REFUSER\",\n  \"motif\": \"commande annulée\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US5.5 — Advertiser refuse avec motif (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/commissions/{{commissionToRejectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "commissions",
+                "{{commissionToRejectId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"REFUSER\",\n  \"motif\": \"commande annulée\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US5.6 — Vérifier budget après refus",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/campaigns/{{activeCpaCampaignId}}/budget",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "campaigns",
+                "{{activeCpaCampaignId}}",
+                "budget"
+              ]
+            },
+            "description": "Vérifier que les 50 MAD refusés sont libérés."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US5.7 — Commission refusée ne peut plus être validée (409)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/commissions/{{commissionToRejectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "commissions",
+                "{{commissionToRejectId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"VALIDER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US6 — Tableaux de bord",
+      "item": [
+        {
+          "name": "US6.1 — Dashboard Publisher paginé",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dashboard/participations?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dashboard",
+                "participations?page=0&size=10"
+              ]
+            },
+            "description": "Route confirmée dans le contexte projet. Vérifier clics billables/non-billables, conversions, gains par statut et pagination."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US6.2 — Dashboard Advertiser paginé",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dashboard/campaigns?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dashboard",
+                "campaigns?page=0&size=10"
+              ]
+            },
+            "description": "Route confirmée dans le contexte projet. Vérifier clics, conversions et budget engagé."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US6.3 — Détail dashboard d'une campagne appartenant à Salma",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dashboard/campaigns/{{activeCpaCampaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dashboard",
+                "campaigns",
+                "{{activeCpaCampaignId}}"
+              ]
+            },
+            "description": "Route confirmée dans le contexte projet."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US6.4 — Publisher tente de consulter campagne de Salma (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dashboard/campaigns/{{activeCpaCampaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dashboard",
+                "campaigns",
+                "{{activeCpaCampaignId}}"
+              ]
+            },
+            "description": "Contrôle d'accès attendu par le brief."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US6.5 — Pagination page suivante",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dashboard/participations?page=1&size=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dashboard",
+                "participations?page=1&size=5"
+              ]
+            },
+            "description": "Vérifier métadonnées page/size/totalElements et absence de doublons."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US7 — Rate limiting",
+      "item": [
+        {
+          "name": "US7.1 — Postback Salma #1 (limite 5/min)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Test-Note",
+                "value": "Exécuter les 6 requêtes en moins d'une minute; limite configurée à 5."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Réponse 200 idempotente selon le scénario du brief. Attention: le rate limit compte les requêtes même si le postback est idempotent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-RATE-LIMIT-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US7.2 — Postback Salma #2 (limite 5/min)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Réponse 200 idempotente selon le scénario du brief. Attention: le rate limit compte les requêtes même si le postback est idempotent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-RATE-LIMIT-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US7.3 — Postback Salma #3 (limite 5/min)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Réponse 200 idempotente selon le scénario du brief. Attention: le rate limit compte les requêtes même si le postback est idempotent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-RATE-LIMIT-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US7.4 — Postback Salma #4 (limite 5/min)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Réponse 200 idempotente selon le scénario du brief. Attention: le rate limit compte les requêtes même si le postback est idempotent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-RATE-LIMIT-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US7.5 — Postback Salma #5 (limite 5/min)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Réponse 200 idempotente selon le scénario du brief. Attention: le rate limit compte les requêtes même si le postback est idempotent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-RATE-LIMIT-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US7.6 — Postback Salma #6 (limite 5/min)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "La 6e requête doit répondre 429 avec Retry-After et ProblemDetail. Attention: le rate limit compte les requêtes même si le postback est idempotent.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-RATE-LIMIT-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 429', function () { pm.response.to.have.status(429); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US7.7 — Karim garde son quota indépendant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{otherAdvertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "À exécuter pendant que Salma a dépassé son quota; ne doit pas répondre 429.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{karimClickId}}\",\n  \"orderNumber\": \"KARIM-CMD-1\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US7.8 — Salma après expiration de la fenêtre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advertiserToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/postbacks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "postbacks"
+              ]
+            },
+            "description": "Attendre une minute; le quota redevient disponible.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clickId\": \"{{clickId}}\",\n  \"orderNumber\": \"CMD-RATE-LIMIT-1001\",\n  \"type\": \"SALE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "US8 — Synchronisation inter-modules",
+      "item": [
+        {
+          "name": "US8.1 — Vérifier qu'un lien de campagne épuisée ne redirige plus",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{exhaustedCampaignAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{exhaustedCampaignAffiliateCode}}"
+              ]
+            },
+            "description": "Après événement BudgetEpuise et traitement par offer/affiliate."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US8.2 — Vérifier qu'un lien de campagne en pause ne redirige plus",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{pausedCampaignAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{pausedCampaignAffiliateCode}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US8.3 — Vérifier qu'un lien de campagne archivée ne redirige plus",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{archivedCampaignAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{archivedCampaignAffiliateCode}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US8.4 — Admin suspend l'advertiser Salma",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/profiles/{{salmaProfileId}}/suspend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "profiles",
+                "{{salmaProfileId}}",
+                "suspend"
+              ]
+            },
+            "description": "Route indicative du module profile; adapter au controller admin réel. Déclenche AdvertiserSuspended.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Test US8 - suspension advertiser\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US8.5 — Lien de Salma ne redirige plus après suspension",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/r/{{salmaAffiliateCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "r",
+                "{{salmaAffiliateCode}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "US8.6 — Publisher voit toujours ses commissions passées",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{publisherToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dashboard/participations?page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dashboard",
+                "participations?page=0&size=10"
+              ]
+            },
+            "description": "Vérifier que les commissions historiques restent visibles après désactivation de la participation."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "publisherToken",
+      "value": "REPLACE_WITH_AMINE_JWT",
+      "type": "string"
+    },
+    {
+      "key": "advertiserToken",
+      "value": "REPLACE_WITH_SALMA_JWT",
+      "type": "string"
+    },
+    {
+      "key": "otherAdvertiserToken",
+      "value": "REPLACE_WITH_KARIM_JWT",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "REPLACE_WITH_KENZA_ADMIN_JWT",
+      "type": "string"
+    },
+    {
+      "key": "pendingPublisherToken",
+      "value": "REPLACE_WITH_NORA_PENDING_JWT",
+      "type": "string"
+    },
+    {
+      "key": "activeCpaCampaignId",
+      "value": "REPLACE_WITH_ACTIVE_CPA_CAMPAIGN_ID",
+      "type": "string"
+    },
+    {
+      "key": "pausedCampaignId",
+      "value": "REPLACE_WITH_PAUSED_CAMPAIGN_ID",
+      "type": "string"
+    },
+    {
+      "key": "affiliateCode",
+      "value": "REPLACE_WITH_AMINE_AFFILIATE_CODE",
+      "type": "string"
+    },
+    {
+      "key": "inactiveAffiliateCode",
+      "value": "REPLACE_WITH_INACTIVE_AFFILIATE_CODE",
+      "type": "string"
+    },
+    {
+      "key": "unknownAffiliateCode",
+      "value": "UNKNOWN-CODE-404",
+      "type": "string"
+    },
+    {
+      "key": "cpcAffiliateCode",
+      "value": "REPLACE_WITH_CPC_AFFILIATE_CODE",
+      "type": "string"
+    },
+    {
+      "key": "archivedCampaignAffiliateCode",
+      "value": "REPLACE_WITH_ARCHIVED_CAMPAIGN_CODE",
+      "type": "string"
+    },
+    {
+      "key": "exhaustedCampaignAffiliateCode",
+      "value": "REPLACE_WITH_EXHAUSTED_CAMPAIGN_CODE",
+      "type": "string"
+    },
+    {
+      "key": "pausedCampaignAffiliateCode",
+      "value": "REPLACE_WITH_PAUSED_CAMPAIGN_CODE",
+      "type": "string"
+    },
+    {
+      "key": "salmaAffiliateCode",
+      "value": "REPLACE_WITH_SALMA_CAMPAIGN_AFFILIATE_CODE",
+      "type": "string"
+    },
+    {
+      "key": "salmaProfileId",
+      "value": "REPLACE_WITH_SALMA_PROFILE_ID",
+      "type": "string"
+    },
+    {
+      "key": "participationId",
+      "value": "REPLACE_AFTER_US1",
+      "type": "string"
+    },
+    {
+      "key": "commissionId",
+      "value": "REPLACE_AFTER_US3",
+      "type": "string"
+    },
+    {
+      "key": "commissionToRejectId",
+      "value": "REPLACE_AFTER_US5_2",
+      "type": "string"
+    },
+    {
+      "key": "clickId",
+      "value": "REPLACE_WITH_AFF_CLICK_ID_FROM_LOCATION",
+      "type": "string"
+    },
+    {
+      "key": "secondClickId",
+      "value": "REPLACE_WITH_SECOND_CLICK_ID",
+      "type": "string"
+    },
+    {
+      "key": "otherAdvertiserClickId",
+      "value": "REPLACE_WITH_KARIM_CLICK_ID",
+      "type": "string"
+    },
+    {
+      "key": "clickIdOlderThan30Days",
+      "value": "REPLACE_WITH_CLICK_ID_OLDER_THAN_30_DAYS",
+      "type": "string"
+    },
+    {
+      "key": "lastEligibleClickId",
+      "value": "REPLACE_WITH_ELIGIBLE_CLICK_ID",
+      "type": "string"
+    },
+    {
+      "key": "karimClickId",
+      "value": "REPLACE_WITH_KARIM_CLICK_ID",
+      "type": "string"
+    }
+  ]
+}

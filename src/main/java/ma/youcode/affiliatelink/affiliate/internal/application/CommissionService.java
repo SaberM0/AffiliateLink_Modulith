@@ -72,9 +72,6 @@ public class CommissionService {
             return Optional.empty();
         }
         BigDecimal amount = calculateAmount(campaign, null);
-        if (!budgetService.tryReserveForClick(campaign, amount)) {
-            return Optional.empty();
-        }
         Commission commission = new Commission(
                 click.getCampaignId(),
                 click.getParticipationId(),
@@ -86,6 +83,13 @@ public class CommissionService {
                 Instant.now(clock)
         );
         return Optional.of(commissionRepository.save(commission));
+    }
+
+    public boolean tryReserveForBillableClick(CampaignDto campaign) {
+        if (!campaign.isCpc()) {
+            return false;
+        }
+        return budgetService.tryReserveForClick(campaign, calculateAmount(campaign, null));
     }
 
     public Commission decide(Long advertiserId, UUID commissionId, CommissionDecision decision, String reason) {

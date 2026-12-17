@@ -7,6 +7,7 @@ import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.Cl
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
+import ma.youcode.affiliatelink.profile.ProfileApi;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ public class TrackingService {
     private final OfferApi offerApi;
     private final AffiliateProperties affiliateProperties;
     private final CommissionService commissionService;
+    private final ProfileApi profileApi;
     private final Clock clock;
 
     @Autowired
@@ -42,9 +44,10 @@ public class TrackingService {
                            ClickRepository clickRepository,
                            OfferApi offerApi,
                            AffiliateProperties affiliateProperties,
-                           CommissionService commissionService) {
+                           CommissionService commissionService,
+                           ProfileApi profileApi) {
         this(participationRepository, clickRepository, offerApi, affiliateProperties,
-                commissionService, Clock.systemUTC());
+                commissionService, profileApi, Clock.systemUTC());
     }
 
     TrackingService(ParticipationRepository participationRepository,
@@ -52,12 +55,14 @@ public class TrackingService {
                     OfferApi offerApi,
                     AffiliateProperties affiliateProperties,
                     CommissionService commissionService,
+                    ProfileApi profileApi,
                     Clock clock) {
         this.participationRepository = participationRepository;
         this.clickRepository = clickRepository;
         this.offerApi = offerApi;
         this.affiliateProperties = affiliateProperties;
         this.commissionService = commissionService;
+        this.profileApi = profileApi;
         this.clock = clock;
     }
 
@@ -77,7 +82,22 @@ public class TrackingService {
             );
         }
 
-        CampaignDto campaign = offerApi.getCampaign(participation.getCampaignId())
+        CampaignDto campaignReference = offerApi.getCampaign(participation.getCampaignId())
+                .orElseThrow(() -> new ParticipationException(
+                        HttpStatus.NOT_FOUND,
+                        "CAMPAIGN_NOT_FOUND",
+                        "La campagne demandée n'existe pas."
+                ));
+
+        if (!profileApi.lockAdvertiserAndIsActive(campaignReference.advertiserId())) {
+            throw new ParticipationException(
+                    HttpStatus.NOT_FOUND,
+                    "ADVERTISER_NOT_ACTIVE",
+                    "L'advertiser n'existe pas ou n'est pas actif."
+            );
+        }
+
+        CampaignDto campaign = offerApi.lockCampaignForUpdate(participation.getCampaignId())
                 .orElseThrow(() -> new ParticipationException(
                         HttpStatus.NOT_FOUND,
                         "CAMPAIGN_NOT_FOUND",
@@ -103,6 +123,9 @@ public class TrackingService {
                 );
 
         boolean billable = !recentBillableExists;
+        if (billable && campaign.isCpc()) {
+            billable = commissionService.tryReserveForBillableClick(campaign);
+        }
 
         Click click = clickRepository.save(new Click(
                 participation.getId(),

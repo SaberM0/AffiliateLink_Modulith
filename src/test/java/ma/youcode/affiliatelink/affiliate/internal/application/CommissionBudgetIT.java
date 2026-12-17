@@ -20,6 +20,7 @@ import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
 import ma.youcode.affiliatelink.offer.entity.PayoutModel;
+import ma.youcode.affiliatelink.profile.ProfileApi;
 import ma.youcode.affiliatelink.support.PostgresContainerSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +62,9 @@ class CommissionBudgetIT extends PostgresContainerSupport {
     @MockitoBean
     private OfferApi offerApi;
 
+    @MockitoBean
+    private ProfileApi profileApi;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -98,11 +102,11 @@ class CommissionBudgetIT extends PostgresContainerSupport {
     @DisplayName("Scénario 4.2 : campagne CPC à 400 MAD sur 1000 MAD -> 2 clics facturables et publication de BudgetExhausted")
     void shouldCreateCpcCommissionsAndPublishBudgetExhausted() throws Exception {
         Participation participation = participationRepository.save(new Participation(30L, 2L, "SERUMECLAT123456"));
-        when(offerApi.getCampaign(2L)).thenReturn(Optional.of(new CampaignDto(
+        mockCampaign(new CampaignDto(
                 2L, 1L, "Sérum éclat", null, null,
                 new BigDecimal("1000.00"), PayoutModel.CPC, new BigDecimal("400.00"),
                 CampaignStatus.ACTIVE, 10L, "https://brand.ma/serum"
-        )));
+        ));
 
         mockMvc.perform(get("/r/" + participation.getAffiliateCode()).header("X-Forwarded-For", "198.51.100.1"))
                 .andExpect(status().isFound());
@@ -130,11 +134,11 @@ class CommissionBudgetIT extends PostgresContainerSupport {
         clickRepository.save(new Click(
                 participation.getId(), 1L, 10L, "0".repeat(64), clickId, true, Instant.now()
         ));
-        when(offerApi.getCampaign(1L)).thenReturn(Optional.of(new CampaignDto(
+        mockCampaign(new CampaignDto(
                 1L, 1L, "Crème solaire", null, null,
                 new BigDecimal("1000.00"), PayoutModel.CPA_FIXED, new BigDecimal("50.00"),
                 CampaignStatus.ACTIVE, 10L, "https://brand.ma/solaire"
-        )));
+        ));
 
         CampaignBudget initial = new CampaignBudget(1L, new BigDecimal("1000.00"), Instant.now());
         initial.reserve(new BigDecimal("950.00"), Instant.now());
@@ -176,5 +180,11 @@ class CommissionBudgetIT extends PostgresContainerSupport {
                 .andReturn()
                 .getResponse()
                 .getStatus();
+    }
+
+    private void mockCampaign(CampaignDto campaign) {
+        when(offerApi.getCampaign(campaign.id())).thenReturn(Optional.of(campaign));
+        when(offerApi.lockCampaignForUpdate(campaign.id())).thenReturn(Optional.of(campaign));
+        when(profileApi.lockAdvertiserAndIsActive(campaign.advertiserId())).thenReturn(true);
     }
 }

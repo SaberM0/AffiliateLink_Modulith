@@ -94,7 +94,6 @@ class CommissionServiceTest {
     void shouldCreatePendingCommissionForBillableCpcClick() {
         CampaignDto cpc = campaign(PayoutModel.CPC, "400.00");
         Click billableClick = new Click(UUID.randomUUID(), 1L, 10L, "0".repeat(64), UUID.randomUUID(), true, FIXED_NOW);
-        when(budgetService.tryReserveForClick(cpc, new BigDecimal("400.00"))).thenReturn(true);
         when(commissionRepository.save(any(Commission.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Optional<Commission> created = commissionService.createForBillableClick(billableClick, 30L, cpc);
@@ -103,19 +102,44 @@ class CommissionServiceTest {
         assertThat(created.get().getStatus()).isEqualTo(CommissionStatus.EN_ATTENTE);
         assertThat(created.get().getAmount()).isEqualByComparingTo("400.00");
         assertThat(created.get().getConversionId()).isNull();
+        verify(budgetService, never()).tryReserveForClick(any(), any());
     }
 
     @Test
-    @DisplayName("Clic non facturable ou budget CPC insuffisant ne crée aucune commission")
-    void shouldNotCreateCommissionForNonBillableOrExhaustedClick() {
+    @DisplayName("La réservation CPC est séparée de la création de commission")
+    void shouldReserveBudgetBeforeCreatingCommission() {
         CampaignDto cpc = campaign(PayoutModel.CPC, "400.00");
         Click nonBillable = new Click(UUID.randomUUID(), 1L, 10L, "0".repeat(64), UUID.randomUUID(), false, FIXED_NOW);
         Click billable = new Click(UUID.randomUUID(), 1L, 10L, "0".repeat(64), UUID.randomUUID(), true, FIXED_NOW);
         when(budgetService.tryReserveForClick(cpc, new BigDecimal("400.00"))).thenReturn(false);
+        when(commissionRepository.save(any(Commission.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThat(commissionService.createForBillableClick(nonBillable, 30L, cpc)).isEmpty();
-        assertThat(commissionService.createForBillableClick(billable, 30L, cpc)).isEmpty();
+        assertThat(commissionService.tryReserveForBillableClick(cpc)).isFalse();
+        assertThat(commissionService.createForBillableClick(billable, 30L, cpc)).isPresent();
+        verify(commissionRepository).save(any(Commission.class));
+    }
+
+    @Test
+    @DisplayName("La réservation CPC réussie délègue au service de budget")
+    void shouldDelegateBillableClickReservation() {
+        CampaignDto cpc = campaign(PayoutModel.CPC, "400.00");
+        when(budgetService.tryReserveForClick(cpc, new BigDecimal("400.00"))).thenReturn(true);
+
+        assertThat(commissionService.tryReserveForBillableClick(cpc)).isTrue();
+
+        verify(budgetService).tryReserveForClick(cpc, new BigDecimal("400.00"));
+    }
+
+    @Test
+    @DisplayName("Un modèle non-CPC ne tente pas de réserver un budget CPC")
+    void shouldNotReserveBudgetForNonCpcCampaign() {
+        CampaignDto cpa = campaign(PayoutModel.CPA_FIXED, "50.00");
+
+        assertThat(commissionService.tryReserveForBillableClick(cpa)).isFalse();
+
         verify(commissionRepository, never()).save(any());
+        verify(budgetService, never()).tryReserveForClick(any(), any());
     }
 
     @Test

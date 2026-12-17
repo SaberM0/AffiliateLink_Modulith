@@ -65,7 +65,7 @@ class ParticipationControllerIT extends PostgresContainerSupport {
     @DisplayName("POST /api/v1/campaigns/{id}/participations -> 201 avec le code affilié")
     void shouldJoinActiveCampaign() throws Exception {
         when(profileApi.isActive(1L)).thenReturn(true);
-        when(offerApi.getCampaign(1L)).thenReturn(Optional.of(campaign(1L, true)));
+        when(offerApi.lockCampaignForUpdate(1L)).thenReturn(Optional.of(campaign(1L, true)));
 
         MvcResult result = mockMvc.perform(post("/api/v1/campaigns/1/participations")
                         .with(user(PUBLISHER_1)))
@@ -111,7 +111,7 @@ class ParticipationControllerIT extends PostgresContainerSupport {
     @DisplayName("Campagne inactive -> 409 CAMPAIGN_NOT_ACTIVE")
     void shouldRejectInactiveCampaign() throws Exception {
         when(profileApi.isActive(1L)).thenReturn(true);
-        when(offerApi.getCampaign(1L)).thenReturn(Optional.of(campaign(1L, false)));
+        when(offerApi.lockCampaignForUpdate(1L)).thenReturn(Optional.of(campaign(1L, false)));
 
         mockMvc.perform(post("/api/v1/campaigns/1/participations")
                         .with(user(PUBLISHER_1)))
@@ -125,7 +125,7 @@ class ParticipationControllerIT extends PostgresContainerSupport {
     @DisplayName("Campagne inexistante -> 404 CAMPAIGN_NOT_FOUND")
     void shouldRejectMissingCampaign() throws Exception {
         when(profileApi.isActive(1L)).thenReturn(true);
-        when(offerApi.getCampaign(99L)).thenReturn(Optional.empty());
+        when(offerApi.lockCampaignForUpdate(99L)).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/api/v1/campaigns/99/participations")
                         .with(user(PUBLISHER_1)))
@@ -140,7 +140,7 @@ class ParticipationControllerIT extends PostgresContainerSupport {
     void shouldRejectDuplicateParticipation() throws Exception {
         participationRepository.save(new Participation(1L, 1L, "ExistingCode1234"));
         when(profileApi.isActive(1L)).thenReturn(true);
-        when(offerApi.getCampaign(1L)).thenReturn(Optional.of(campaign(1L, true)));
+        when(offerApi.lockCampaignForUpdate(1L)).thenReturn(Optional.of(campaign(1L, true)));
 
         mockMvc.perform(post("/api/v1/campaigns/1/participations")
                         .with(user(PUBLISHER_1)))

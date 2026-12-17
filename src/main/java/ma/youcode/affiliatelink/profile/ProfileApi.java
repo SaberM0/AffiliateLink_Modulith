@@ -11,6 +11,8 @@ public interface ProfileApi {
 
     boolean isActive(Long profileId);
 
+    boolean lockAdvertiserAndIsActive(Long advertiserId);
+
     Optional<AdvertiserDto> getAdvertiser(Long advertiserId);
 
     Optional<AuthProfileDto> findAuthProfileByEmail(String email);

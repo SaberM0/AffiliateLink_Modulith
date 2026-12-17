@@ -6,10 +6,11 @@ import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionExceptio
  * Statuts possibles d'une campagne publicitaire.
  *
  * Machine à états et transitions autorisées :
- * - DRAFT   -> ACTIVE
- * - ACTIVE  -> PAUSED, ENDED
- * - PAUSED  -> ACTIVE, ENDED
- * - ENDED   -> aucune (état terminal)
+ * - DRAFT   -> ACTIVE, ARCHIVED
+ * - ACTIVE  -> PAUSED, ENDED, ARCHIVED
+ * - PAUSED  -> ACTIVE, ENDED, ARCHIVED
+ * - ENDED   -> ARCHIVED
+ * - ARCHIVED -> aucune (état terminal)
  *
  * Toute autre transition lève une IllegalStatusTransitionException (HTTP 409).
  */
@@ -17,7 +18,8 @@ public enum CampaignStatus {
     DRAFT,
     ACTIVE,
     PAUSED,
-    ENDED;
+    ENDED,
+    ARCHIVED;
 
     public void validateTransition(CampaignStatus targetStatus) {
         if (targetStatus == null) {
@@ -25,10 +27,11 @@ public enum CampaignStatus {
         }
 
         boolean isAllowed = switch (this) {
-            case DRAFT -> targetStatus == ACTIVE;
-            case ACTIVE -> targetStatus == PAUSED || targetStatus == ENDED;
-            case PAUSED -> targetStatus == ACTIVE || targetStatus == ENDED;
-            case ENDED -> false;
+            case DRAFT -> targetStatus == ACTIVE || targetStatus == ARCHIVED;
+            case ACTIVE -> targetStatus == PAUSED || targetStatus == ENDED || targetStatus == ARCHIVED;
+            case PAUSED -> targetStatus == ACTIVE || targetStatus == ENDED || targetStatus == ARCHIVED;
+            case ENDED -> targetStatus == ARCHIVED;
+            case ARCHIVED -> false;
         };
 
         if (!isAllowed) {

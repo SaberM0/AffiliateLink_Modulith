@@ -19,5 +19,9 @@ public interface OfferApi {
      */
     Optional<CampaignDto> getCampaign(Long campaignId);
 
+    Optional<CampaignDto> lockCampaignForUpdate(Long campaignId);
+
+    void pauseCampaignForBudgetExhaustion(Long campaignId);
+
     Page<CampaignDto> getCampaignsByAdvertiserId(Long advertiserId, Pageable pageable);
 }

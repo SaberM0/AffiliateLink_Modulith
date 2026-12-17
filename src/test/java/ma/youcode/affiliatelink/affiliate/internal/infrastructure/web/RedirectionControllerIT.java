@@ -8,10 +8,12 @@ import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.Ca
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ClickRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.CommissionRepository;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
+import ma.youcode.affiliatelink.common.event.BudgetExhausted;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
 import ma.youcode.affiliatelink.offer.entity.PayoutModel;
+import ma.youcode.affiliatelink.profile.ProfileApi;
 import ma.youcode.affiliatelink.support.PostgresContainerSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,10 +23,13 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class RedirectionControllerIT extends PostgresContainerSupport {
 
     private static final String AFFILIATE_CODE = "TESTCODE12345678";
@@ -44,6 +50,9 @@ class RedirectionControllerIT extends PostgresContainerSupport {
 
     @MockitoBean
     private OfferApi offerApi;
+
+    @MockitoBean
+    private ProfileApi profileApi;
 
     @Autowired
     private MockMvc mockMvc;
@@ -62,6 +71,9 @@ class RedirectionControllerIT extends PostgresContainerSupport {
 
     @Autowired
     private CampaignBudgetRepository campaignBudgetRepository;
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @BeforeEach
     void cleanRepositories() {
@@ -155,6 +167,70 @@ class RedirectionControllerIT extends PostgresContainerSupport {
                 1L,
                 DESTINATION_URL
         )));
+        when(offerApi.lockCampaignForUpdate(campaignId)).thenReturn(Optional.of(new CampaignDto(
+                campaignId,
+                1L,
+                "Crème solaire",
+                null,
+                null,
+                new BigDecimal("1000"),
+                PayoutModel.CPA_FIXED,
+                new BigDecimal("50"),
+                status,
+                1L,
+                DESTINATION_URL
+        )));
+        when(profileApi.lockAdvertiserAndIsActive(1L)).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("Advertiser suspendu : refuse la redirection sans enregistrer de clic")
+    void shouldRejectRedirectForSuspendedAdvertiser() throws Exception {
+        createParticipation();
+        mockCampaign(1L, CampaignStatus.ACTIVE);
+        when(profileApi.lockAdvertiserAndIsActive(1L)).thenReturn(false);
+
+        mockMvc.perform(get("/r/" + AFFILIATE_CODE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ADVERTISER_NOT_ACTIVE"));
+
+        assertThat(clickRepository.count()).isZero();
+        assertThat(campaignBudgetRepository.count()).isZero();
+        assertThat(commissionRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("Budget CPC insuffisant : redirection conservée avec clic non facturable")
+    void shouldRedirectAndPersistNonBillableClickWhenCpcBudgetIsInsufficient() throws Exception {
+        createParticipation();
+        campaignBudgetRepository.save(new ma.youcode.affiliatelink.affiliate.internal.domain.CampaignBudget(
+                1L, BigDecimal.ONE, Instant.now()
+        ));
+        when(offerApi.getCampaign(1L)).thenReturn(Optional.of(cpcCampaign()));
+        when(offerApi.lockCampaignForUpdate(1L)).thenReturn(Optional.of(cpcCampaign()));
+        when(profileApi.lockAdvertiserAndIsActive(1L)).thenReturn(true);
+
+        MvcResult result = mockMvc.perform(get("/r/" + AFFILIATE_CODE))
+                .andExpect(status().isFound())
+                .andReturn();
+
+        Click click = clickFromRedirect(result);
+        assertThat(click.isBillable()).isFalse();
+        assertThat(commissionRepository.count()).isZero();
+        var budget = campaignBudgetRepository.findById(1L).orElseThrow();
+        assertThat(budget.isExhausted()).isTrue();
+        assertThat(budget.getRemainingBudget()).isEqualByComparingTo("1.00");
+        assertThat(applicationEvents.stream(BudgetExhausted.class))
+                .extracting(BudgetExhausted::campaignId)
+                .containsExactly(1L);
+    }
+
+    private CampaignDto cpcCampaign() {
+        return new CampaignDto(
+                1L, 1L, "CPC campaign", null, null,
+                new BigDecimal("1000"), PayoutModel.CPC, new BigDecimal("50"),
+                CampaignStatus.ACTIVE, 1L, DESTINATION_URL
+        );
     }
 
     private Click clickFromRedirect(MvcResult response) {

@@ -9,6 +9,7 @@ import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
 import ma.youcode.affiliatelink.offer.entity.PayoutModel;
+import ma.youcode.affiliatelink.profile.ProfileApi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,9 @@ class TrackingServiceTest {
     @Mock
     private CommissionService commissionService;
 
+    @Mock
+    private ProfileApi profileApi;
+
     private TrackingService trackingService;
 
     @BeforeEach
@@ -62,7 +66,8 @@ class TrackingServiceTest {
         properties.setIpPepper("test-pepper");
         Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
         trackingService = new TrackingService(
-                participationRepository, clickRepository, offerApi, properties, commissionService, fixedClock
+                participationRepository, clickRepository, offerApi, properties, commissionService, profileApi,
+                fixedClock
         );
     }
 
@@ -72,6 +77,8 @@ class TrackingServiceTest {
         Participation participation = participation(ParticipationStatus.ACTIVE);
         when(participationRepository.findByAffiliateCode("affiliate-code")).thenReturn(Optional.of(participation));
         when(offerApi.getCampaign(42L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
+        when(profileApi.lockAdvertiserAndIsActive(9L)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(42L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
         when(clickRepository.existsByParticipationIdAndIpHashAndBillableTrueAndCreatedAtAfter(
                 eq(PARTICIPATION_ID), any(), eq(FIXED_NOW.minusSeconds(600))
         )).thenReturn(false);
@@ -106,6 +113,8 @@ class TrackingServiceTest {
         Participation participation = participation(ParticipationStatus.ACTIVE);
         when(participationRepository.findByAffiliateCode("affiliate-code")).thenReturn(Optional.of(participation));
         when(offerApi.getCampaign(42L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
+        when(profileApi.lockAdvertiserAndIsActive(9L)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(42L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
         when(clickRepository.existsByParticipationIdAndIpHashAndBillableTrueAndCreatedAtAfter(
                 any(), any(), any()
         )).thenReturn(true);
@@ -133,6 +142,7 @@ class TrackingServiceTest {
                 });
 
         verify(offerApi, never()).getCampaign(any());
+        verify(offerApi, never()).lockCampaignForUpdate(any());
         verify(clickRepository, never()).save(any());
     }
 
@@ -159,6 +169,8 @@ class TrackingServiceTest {
         Participation participation = participation(ParticipationStatus.ACTIVE);
         when(participationRepository.findByAffiliateCode("affiliate-code")).thenReturn(Optional.of(participation));
         when(offerApi.getCampaign(42L)).thenReturn(Optional.of(campaign(CampaignStatus.PAUSED)));
+        when(profileApi.lockAdvertiserAndIsActive(9L)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(42L)).thenReturn(Optional.of(campaign(CampaignStatus.PAUSED)));
 
         assertThatThrownBy(() -> trackingService.registerClick("affiliate-code", "203.0.113.5"))
                 .isInstanceOf(ParticipationException.class)
@@ -182,15 +194,66 @@ class TrackingServiceTest {
         );
         when(participationRepository.findByAffiliateCode("affiliate-code")).thenReturn(Optional.of(participation));
         when(offerApi.getCampaign(42L)).thenReturn(Optional.of(cpcCampaign));
+        when(profileApi.lockAdvertiserAndIsActive(9L)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(42L)).thenReturn(Optional.of(cpcCampaign));
         when(clickRepository.existsByParticipationIdAndIpHashAndBillableTrueAndCreatedAtAfter(any(), any(), any()))
                 .thenReturn(false)
                 .thenReturn(true);
+        when(commissionService.tryReserveForBillableClick(cpcCampaign)).thenReturn(true);
         when(clickRepository.save(any(Click.class))).thenAnswer(inv -> inv.getArgument(0));
 
         trackingService.registerClick("affiliate-code", "203.0.113.5");
         trackingService.registerClick("affiliate-code", "203.0.113.5");
 
+        verify(commissionService).tryReserveForBillableClick(cpcCampaign);
         verify(commissionService).createForBillableClick(any(Click.class), eq(7L), eq(cpcCampaign));
+    }
+
+    @Test
+    @DisplayName("Budget CPC insuffisant : clic non facturable mais redirection conservée")
+    void shouldKeepRedirectAndPersistNonBillableClickWhenCpcBudgetIsInsufficient() {
+        Participation participation = participation(ParticipationStatus.ACTIVE);
+        CampaignDto cpcCampaign = new CampaignDto(
+                42L, 10L, "Sérum éclat", null, null,
+                new BigDecimal("1000"), PayoutModel.CPC, new BigDecimal("400"),
+                CampaignStatus.ACTIVE, 9L, "https://brand.example/serum"
+        );
+        when(participationRepository.findByAffiliateCode("affiliate-code")).thenReturn(Optional.of(participation));
+        when(offerApi.getCampaign(42L)).thenReturn(Optional.of(cpcCampaign));
+        when(profileApi.lockAdvertiserAndIsActive(9L)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(42L)).thenReturn(Optional.of(cpcCampaign));
+        when(clickRepository.existsByParticipationIdAndIpHashAndBillableTrueAndCreatedAtAfter(any(), any(), any()))
+                .thenReturn(false);
+        when(commissionService.tryReserveForBillableClick(cpcCampaign)).thenReturn(false);
+        when(clickRepository.save(any(Click.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TrackingService.RedirectInfo result = trackingService.registerClick("affiliate-code", "203.0.113.5");
+
+        ArgumentCaptor<Click> clickCaptor = ArgumentCaptor.forClass(Click.class);
+        verify(clickRepository).save(clickCaptor.capture());
+        assertThat(clickCaptor.getValue().isBillable()).isFalse();
+        assertThat(result.destinationUrl()).isEqualTo(cpcCampaign.destinationUrl());
+        verify(commissionService, never()).createForBillableClick(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Advertiser suspendu : aucun clic ni réservation")
+    void shouldRejectClickWhenAdvertiserIsSuspended() {
+        when(participationRepository.findByAffiliateCode("affiliate-code"))
+                .thenReturn(Optional.of(participation(ParticipationStatus.ACTIVE)));
+        when(offerApi.getCampaign(42L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
+        when(profileApi.lockAdvertiserAndIsActive(9L)).thenReturn(false);
+
+        assertThatThrownBy(() -> trackingService.registerClick("affiliate-code", "203.0.113.5"))
+                .isInstanceOf(ParticipationException.class)
+                .satisfies(exception -> {
+                    ParticipationException pe = (ParticipationException) exception;
+                    assertThat(pe.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(pe.getCode()).isEqualTo("ADVERTISER_NOT_ACTIVE");
+                });
+
+        verify(clickRepository, never()).save(any());
+        verify(commissionService, never()).tryReserveForBillableClick(any());
     }
 
     private static Participation participation(ParticipationStatus status) {

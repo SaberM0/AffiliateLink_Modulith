@@ -1,5 +1,6 @@
 package ma.youcode.affiliatelink.offer;
 
+import jakarta.persistence.EntityManager;
 import ma.youcode.affiliatelink.common.Niche;
 import ma.youcode.affiliatelink.offer.entity.Campaign;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
@@ -7,6 +8,7 @@ import ma.youcode.affiliatelink.offer.entity.Offre;
 import ma.youcode.affiliatelink.offer.entity.PayoutModel;
 import ma.youcode.affiliatelink.offer.mapper.CampaignMapper;
 import ma.youcode.affiliatelink.offer.repository.CampaignRepository;
+import ma.youcode.affiliatelink.offer.service.CampaignService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,12 +35,18 @@ class OfferApiImplTest {
     @Mock
     private CampaignRepository campaignRepository;
 
+    @Mock
+    private EntityManager entityManager;
+
+    @Mock
+    private CampaignService campaignService;
+
     private OfferApi offerApi;
 
     @BeforeEach
     void setUp() {
         CampaignMapper campaignMapper = Mappers.getMapper(CampaignMapper.class);
-        offerApi = new OfferApiImpl(campaignRepository, campaignMapper);
+        offerApi = new OfferApiImpl(campaignRepository, campaignMapper, entityManager, campaignService);
     }
 
     @Test
@@ -77,6 +85,26 @@ class OfferApiImplTest {
 
         // Then
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("lockCampaignForUpdate retourne le DTO après le verrouillage et le rafraîchissement")
+    void shouldReturnLockedCampaignDto() {
+        Offre offre = new Offre(1L, "Offre", "Desc", "https://url.com", Niche.TECH);
+        offre.setId(5L);
+        Campaign campaign = new Campaign(
+                offre, "Campagne API", LocalDate.now(), LocalDate.now().plusDays(10),
+                new BigDecimal("500"), PayoutModel.CPC, new BigDecimal("0.50")
+        );
+        campaign.setId(12L);
+        when(campaignRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(campaign));
+
+        Optional<CampaignDto> result = offerApi.lockCampaignForUpdate(12L);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().status()).isEqualTo(CampaignStatus.DRAFT);
+        org.mockito.Mockito.verify(entityManager)
+                .refresh(campaign, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Test
