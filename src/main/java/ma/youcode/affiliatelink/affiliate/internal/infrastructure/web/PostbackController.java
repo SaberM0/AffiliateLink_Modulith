@@ -21,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PostbackController {
 
     private final ConversionService conversionService;
+    private final PostbackRateLimiter postbackRateLimiter;
 
-    public PostbackController(ConversionService conversionService) {
+    public PostbackController(ConversionService conversionService, PostbackRateLimiter postbackRateLimiter) {
         this.conversionService = conversionService;
+        this.postbackRateLimiter = postbackRateLimiter;
     }
 
     @PostMapping
@@ -31,7 +33,9 @@ public class PostbackController {
     public ResponseEntity<ConversionResponse> declarePostback(
             @Valid @RequestBody PostbackRequest request,
             @AuthenticationPrincipal CurrentUser currentUser) {
-        ConversionService.PostbackResult result = conversionService.register(currentUser.profileId(), request);
+        Long advertiserId = currentUser.profileId();
+        postbackRateLimiter.checkAndRecord(advertiserId);
+        ConversionService.PostbackResult result = conversionService.register(advertiserId, request);
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(result.response());
     }

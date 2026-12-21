@@ -19,20 +19,26 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,6 +69,9 @@ class PostbackControllerWebMvcTest {
     private ConversionService conversionService;
 
     @MockitoBean
+    private PostbackRateLimiter postbackRateLimiter;
+
+    @MockitoBean
     private JwtService jwtService;
 
     @MockitoBean
@@ -87,6 +96,8 @@ class PostbackControllerWebMvcTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.conversionId").value(conversionId.toString()))
                 .andExpect(jsonPath("$.orderId").value("CMD-1001"));
+
+        verify(postbackRateLimiter).checkAndRecord(eq(20L));
     }
 
     @Test
@@ -107,6 +118,46 @@ class PostbackControllerWebMvcTest {
                                 new PostbackRequest(clickId, "CMD-1001", ConversionType.SALE, null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.conversionId").value(conversionId.toString()));
+
+        verify(postbackRateLimiter).checkAndRecord(eq(20L));
+    }
+
+    @Test
+    @DisplayName("Limite dépassée -> 429 ProblemDetail avec Retry-After, sans appel métier")
+    void shouldReturn429AndSkipConversionServiceWhenRateLimitExceeded() throws Exception {
+        doThrow(new PostbackRateLimitExceededException(Duration.ofMillis(58_750)))
+                .when(postbackRateLimiter).checkAndRecord(20L);
+
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(ADVERTISER_SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new PostbackRequest(UUID.randomUUID(), "CMD-LIMIT", ConversionType.SALE, null))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "59"))
+                .andExpect(jsonPath("$.status").value(429))
+                .andExpect(jsonPath("$.title").value("Too Many Requests"))
+                .andExpect(jsonPath("$.detail").value("La limite de déclarations par minute est atteinte."))
+                .andExpect(jsonPath("$.instance").value("/api/v1/postbacks"))
+                .andExpect(jsonPath("$.code").value("POSTBACK_RATE_LIMIT_EXCEEDED"));
+
+        verify(postbackRateLimiter).checkAndRecord(eq(20L));
+        verify(conversionService, never()).register(eq(20L), any(PostbackRequest.class));
+    }
+
+    @Test
+    @DisplayName("Erreur de validation -> 400 sans consommer le quota")
+    void shouldNotConsumeQuotaWhenRequestValidationFails() throws Exception {
+        mockMvc.perform(post("/api/v1/postbacks")
+                        .with(user(ADVERTISER_SALMA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new PostbackRequest(UUID.randomUUID(), " ", ConversionType.SALE, null))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verify(postbackRateLimiter, never()).checkAndRecord(20L);
+        verify(conversionService, never()).register(eq(20L), any(PostbackRequest.class));
     }
 
     @Test

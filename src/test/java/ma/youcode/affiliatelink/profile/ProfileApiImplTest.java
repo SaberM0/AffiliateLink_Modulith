@@ -1,5 +1,6 @@
 package ma.youcode.affiliatelink.profile;
 
+import jakarta.persistence.EntityManager;
 import ma.youcode.affiliatelink.common.Niche;
 import ma.youcode.affiliatelink.common.Role;
 import ma.youcode.affiliatelink.common.exception.EmailAlreadyExistsException;
@@ -45,12 +46,16 @@ class ProfileApiImplTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private EntityManager entityManager;
+
     private ProfileApi profileApi;
 
     @BeforeEach
     void setUp() {
         profileApi = new ProfileApiImpl(
-                profileRepository, advertiserRepository, publisherRepository, adminRepository, passwordEncoder
+                profileRepository, advertiserRepository, publisherRepository, adminRepository, passwordEncoder,
+                entityManager
         );
     }
 
@@ -67,6 +72,24 @@ class ProfileApiImplTest {
         // When / Then
         assertThat(profileApi.isActive(1L)).isTrue();
         assertThat(profileApi.isActive(2L)).isFalse();
+    }
+
+    @Test
+    @DisplayName("Le verrou d'advertiser retourne son état actif et refuse les autres profils")
+    void shouldLockAdvertiserAndReturnItsCurrentStatus() {
+        Advertiser advertiser = new Advertiser("lock@brand.com", "hash", "Brand", "Tech", "https://brand.com");
+        advertiser.setId(3L);
+        advertiser.changeStatus(ProfileStatus.ACTIVE);
+        Publisher publisher = new Publisher("publisher@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
+        publisher.setId(4L);
+        when(profileRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(advertiser));
+        when(profileRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(publisher));
+        when(profileRepository.findByIdForUpdate(5L)).thenReturn(Optional.empty());
+
+        assertThat(profileApi.lockAdvertiserAndIsActive(3L)).isTrue();
+        assertThat(profileApi.lockAdvertiserAndIsActive(4L)).isFalse();
+        assertThat(profileApi.lockAdvertiserAndIsActive(5L)).isFalse();
+        verify(entityManager).refresh(advertiser, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Test

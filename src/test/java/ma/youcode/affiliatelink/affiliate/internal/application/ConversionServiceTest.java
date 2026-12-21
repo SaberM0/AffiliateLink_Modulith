@@ -12,6 +12,7 @@ import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
 import ma.youcode.affiliatelink.offer.entity.PayoutModel;
+import ma.youcode.affiliatelink.profile.ProfileApi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,9 @@ class ConversionServiceTest {
     private OfferApi offerApi;
 
     @Mock
+    private ProfileApi profileApi;
+
+    @Mock
     private BudgetService budgetService;
 
     @Mock
@@ -70,7 +74,7 @@ class ConversionServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
         conversionService = new ConversionService(
-                conversionRepository, clickRepository, participationRepository, offerApi,
+                conversionRepository, clickRepository, participationRepository, offerApi, profileApi,
                 budgetService, commissionService, clock
         );
     }
@@ -81,7 +85,8 @@ class ConversionServiceTest {
         CampaignDto campaignDto = campaign(SALMA_ID, PayoutModel.CPA_FIXED);
         when(conversionRepository.findByAdvertiserIdAndOrderId(SALMA_ID, "CMD-1001")).thenReturn(Optional.empty());
         when(clickRepository.findByClickId(CLICK_ID)).thenReturn(Optional.of(click(SALMA_ID, FIXED_NOW.minusSeconds(60))));
-        when(offerApi.getCampaign(CAMPAIGN_ID)).thenReturn(Optional.of(campaignDto));
+        when(profileApi.lockAdvertiserAndIsActive(SALMA_ID)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(campaignDto));
         when(participationRepository.findById(PARTICIPATION_ID)).thenReturn(Optional.of(participation()));
         when(commissionService.calculateAmount(campaignDto, null)).thenReturn(new BigDecimal("50.00"));
         when(conversionRepository.save(any(Conversion.class))).thenAnswer(inv -> {
@@ -151,6 +156,7 @@ class ConversionServiceTest {
         when(conversionRepository.findByAdvertiserIdAndOrderId(SALMA_ID, "CMD-1001")).thenReturn(Optional.empty());
         Instant expired = FIXED_NOW.minus(Duration.ofDays(30)).minusSeconds(1);
         when(clickRepository.findByClickId(CLICK_ID)).thenReturn(Optional.of(click(SALMA_ID, expired)));
+        when(profileApi.lockAdvertiserAndIsActive(SALMA_ID)).thenReturn(true);
 
         assertFailure(SALMA_ID, new PostbackRequest(CLICK_ID, "CMD-1001", ConversionType.SALE, null),
                 HttpStatus.CONFLICT, "ATTRIBUTION_WINDOW_EXPIRED");
@@ -162,7 +168,8 @@ class ConversionServiceTest {
     void shouldRejectIncompatibleConversionType() {
         when(conversionRepository.findByAdvertiserIdAndOrderId(SALMA_ID, "CMD-1001")).thenReturn(Optional.empty());
         when(clickRepository.findByClickId(CLICK_ID)).thenReturn(Optional.of(click(SALMA_ID, FIXED_NOW.minusSeconds(30))));
-        when(offerApi.getCampaign(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPA_FIXED)));
+        when(profileApi.lockAdvertiserAndIsActive(SALMA_ID)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPA_FIXED)));
 
         assertFailure(SALMA_ID, new PostbackRequest(CLICK_ID, "CMD-1001", ConversionType.LEAD, null),
                 HttpStatus.CONFLICT, "INCOMPATIBLE_CONVERSION_TYPE");
@@ -174,7 +181,8 @@ class ConversionServiceTest {
     void shouldRejectPostbackOnCpcCampaign() {
         when(conversionRepository.findByAdvertiserIdAndOrderId(SALMA_ID, "CMD-1001")).thenReturn(Optional.empty());
         when(clickRepository.findByClickId(CLICK_ID)).thenReturn(Optional.of(click(SALMA_ID, FIXED_NOW.minusSeconds(30))));
-        when(offerApi.getCampaign(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPC)));
+        when(profileApi.lockAdvertiserAndIsActive(SALMA_ID)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPC)));
 
         assertFailure(SALMA_ID, new PostbackRequest(CLICK_ID, "CMD-1001", ConversionType.SALE, null),
                 HttpStatus.CONFLICT, "INCOMPATIBLE_CONVERSION_TYPE");
@@ -185,7 +193,8 @@ class ConversionServiceTest {
     void shouldRegisterLeadConversionForCplCampaign() {
         when(conversionRepository.findByAdvertiserIdAndOrderId(SALMA_ID, "LEAD-1001")).thenReturn(Optional.empty());
         when(clickRepository.findByClickId(CLICK_ID)).thenReturn(Optional.of(click(SALMA_ID, FIXED_NOW.minusSeconds(60))));
-        when(offerApi.getCampaign(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPL)));
+        when(profileApi.lockAdvertiserAndIsActive(SALMA_ID)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPL)));
         when(participationRepository.findById(PARTICIPATION_ID)).thenReturn(Optional.of(participation()));
         when(conversionRepository.save(any(Conversion.class))).thenAnswer(inv -> {
             Conversion c = inv.getArgument(0);
@@ -207,7 +216,8 @@ class ConversionServiceTest {
     void shouldRejectMissingOrderAmountForCpaPercentCampaign() {
         when(conversionRepository.findByAdvertiserIdAndOrderId(SALMA_ID, "CMD-PCT")).thenReturn(Optional.empty());
         when(clickRepository.findByClickId(CLICK_ID)).thenReturn(Optional.of(click(SALMA_ID, FIXED_NOW.minusSeconds(30))));
-        when(offerApi.getCampaign(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPA_PERCENT)));
+        when(profileApi.lockAdvertiserAndIsActive(SALMA_ID)).thenReturn(true);
+        when(offerApi.lockCampaignForUpdate(CAMPAIGN_ID)).thenReturn(Optional.of(campaign(SALMA_ID, PayoutModel.CPA_PERCENT)));
 
         assertFailure(SALMA_ID, new PostbackRequest(CLICK_ID, "CMD-PCT", ConversionType.SALE, null),
                 HttpStatus.BAD_REQUEST, "ORDER_AMOUNT_REQUIRED");

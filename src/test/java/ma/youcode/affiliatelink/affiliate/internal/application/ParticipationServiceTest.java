@@ -2,6 +2,7 @@ package ma.youcode.affiliatelink.affiliate.internal.application;
 
 import ma.youcode.affiliatelink.affiliate.api.ParticipationResponse;
 import ma.youcode.affiliatelink.affiliate.internal.domain.Participation;
+import ma.youcode.affiliatelink.affiliate.internal.domain.ParticipationStatus;
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
@@ -19,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,7 +55,7 @@ class ParticipationServiceTest {
     @DisplayName("Rejoint une campagne active avec un code affilié de 16 caractères")
     void shouldJoinActiveCampaign() {
         when(profileApi.isActive(7L)).thenReturn(true);
-        when(offerApi.getCampaign(12L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
+        when(offerApi.lockCampaignForUpdate(12L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
         when(participationRepository.save(any(Participation.class))).thenAnswer(invocation -> {
             Participation participation = invocation.getArgument(0);
             participation.setId(UUID.randomUUID());
@@ -73,14 +75,14 @@ class ParticipationServiceTest {
         when(profileApi.isActive(7L)).thenReturn(false);
 
         assertParticipationFailure(12L, 7L, HttpStatus.CONFLICT, "PUBLISHER_NOT_ACTIVE");
-        verify(offerApi, never()).getCampaign(any());
+        verify(offerApi, never()).lockCampaignForUpdate(any());
         verify(participationRepository, never()).save(any());
     }
 
     @Test
     void shouldRejectMissingCampaign() {
         when(profileApi.isActive(7L)).thenReturn(true);
-        when(offerApi.getCampaign(12L)).thenReturn(Optional.empty());
+        when(offerApi.lockCampaignForUpdate(12L)).thenReturn(Optional.empty());
 
         assertParticipationFailure(12L, 7L, HttpStatus.NOT_FOUND, "CAMPAIGN_NOT_FOUND");
         verify(participationRepository, never()).save(any());
@@ -89,7 +91,7 @@ class ParticipationServiceTest {
     @Test
     void shouldRejectInactiveCampaign() {
         when(profileApi.isActive(7L)).thenReturn(true);
-        when(offerApi.getCampaign(12L)).thenReturn(Optional.of(campaign(CampaignStatus.PAUSED)));
+        when(offerApi.lockCampaignForUpdate(12L)).thenReturn(Optional.of(campaign(CampaignStatus.PAUSED)));
 
         assertParticipationFailure(12L, 7L, HttpStatus.CONFLICT, "CAMPAIGN_NOT_ACTIVE");
         verify(participationRepository, never()).save(any());
@@ -98,7 +100,7 @@ class ParticipationServiceTest {
     @Test
     void shouldRejectDuplicateParticipation() {
         when(profileApi.isActive(7L)).thenReturn(true);
-        when(offerApi.getCampaign(12L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
+        when(offerApi.lockCampaignForUpdate(12L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
         when(participationRepository.existsByPublisherIdAndCampaignId(7L, 12L)).thenReturn(true);
 
         assertParticipationFailure(12L, 7L, HttpStatus.CONFLICT, "ALREADY_PARTICIPATING");
@@ -108,12 +110,28 @@ class ParticipationServiceTest {
     @Test
     void shouldStopAfterFiveCollidingCodes() {
         when(profileApi.isActive(7L)).thenReturn(true);
-        when(offerApi.getCampaign(12L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
+        when(offerApi.lockCampaignForUpdate(12L)).thenReturn(Optional.of(campaign(CampaignStatus.ACTIVE)));
         when(participationRepository.existsByAffiliateCode(anyString())).thenReturn(true);
 
         assertParticipationFailure(12L, 7L, HttpStatus.CONFLICT, "AFFILIATE_CODE_GENERATION_FAILED");
         verify(participationRepository, times(5)).existsByAffiliateCode(anyString());
         verify(participationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Désactive uniquement les participations actives d'une campagne")
+    void shouldDisableOnlyActiveParticipationsForCampaign() {
+        Participation active = new Participation(7L, 12L, "ACTIVE1234567890");
+        Participation disabled = new Participation(8L, 12L, "DISABLED123456");
+        disabled.deactivate();
+        when(participationRepository.findByCampaignIdAndStatus(12L, ParticipationStatus.ACTIVE))
+                .thenReturn(List.of(active));
+
+        participationService.disableActiveForCampaign(12L);
+
+        assertThat(active.getStatus()).isEqualTo(ParticipationStatus.DISABLED);
+        assertThat(disabled.getStatus()).isEqualTo(ParticipationStatus.DISABLED);
+        verify(participationRepository).saveAll(List.of(active));
     }
 
     private void assertParticipationFailure(Long campaignId, Long publisherId, HttpStatus status, String code) {

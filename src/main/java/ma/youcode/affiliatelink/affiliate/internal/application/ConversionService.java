@@ -11,6 +11,7 @@ import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.Pa
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.web.PostbackRequest;
 import ma.youcode.affiliatelink.offer.CampaignDto;
 import ma.youcode.affiliatelink.offer.OfferApi;
+import ma.youcode.affiliatelink.profile.ProfileApi;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,7 @@ public class ConversionService {
     private final ClickRepository clickRepository;
     private final ParticipationRepository participationRepository;
     private final OfferApi offerApi;
+    private final ProfileApi profileApi;
     private final BudgetService budgetService;
     private final CommissionService commissionService;
     private final Clock clock;
@@ -45,16 +47,18 @@ public class ConversionService {
                              ClickRepository clickRepository,
                              ParticipationRepository participationRepository,
                              OfferApi offerApi,
+                             ProfileApi profileApi,
                              BudgetService budgetService,
                              CommissionService commissionService) {
         this(conversionRepository, clickRepository, participationRepository, offerApi,
-                budgetService, commissionService, Clock.systemUTC());
+                profileApi, budgetService, commissionService, Clock.systemUTC());
     }
 
     ConversionService(ConversionRepository conversionRepository,
                       ClickRepository clickRepository,
                       ParticipationRepository participationRepository,
                       OfferApi offerApi,
+                      ProfileApi profileApi,
                       BudgetService budgetService,
                       CommissionService commissionService,
                       Clock clock) {
@@ -62,6 +66,7 @@ public class ConversionService {
         this.clickRepository = clickRepository;
         this.participationRepository = participationRepository;
         this.offerApi = offerApi;
+        this.profileApi = profileApi;
         this.budgetService = budgetService;
         this.commissionService = commissionService;
         this.clock = clock;
@@ -90,6 +95,19 @@ public class ConversionService {
             );
         }
 
+        boolean advertiserActive = profileApi.lockAdvertiserAndIsActive(advertiserId);
+        existing = conversionRepository.findByAdvertiserIdAndOrderId(advertiserId, normalizedOrderId);
+        if (existing.isPresent()) {
+            return new PostbackResult(toResponse(existing.get()), false);
+        }
+        if (!advertiserActive) {
+            throw new ParticipationException(
+                    HttpStatus.CONFLICT,
+                    "ADVERTISER_NOT_ACTIVE",
+                    "Un advertiser suspendu ne peut pas déclarer une nouvelle conversion."
+            );
+        }
+
         Instant now = Instant.now(clock);
         if (click.getCreatedAt().isBefore(now.minus(ATTRIBUTION_WINDOW))) {
             throw new ParticipationException(
@@ -99,12 +117,20 @@ public class ConversionService {
             );
         }
 
-        CampaignDto campaign = offerApi.getCampaign(click.getCampaignId())
+        CampaignDto campaign = offerApi.lockCampaignForUpdate(click.getCampaignId())
                 .orElseThrow(() -> new ParticipationException(
                         HttpStatus.NOT_FOUND,
                         "CAMPAIGN_NOT_FOUND",
                         "La campagne associée au clic est introuvable."
                 ));
+
+        if (!campaign.isActive()) {
+            throw new ParticipationException(
+                    HttpStatus.CONFLICT,
+                    "CAMPAIGN_NOT_ACTIVE",
+                    "Une nouvelle conversion ne peut pas être déclarée sur une campagne inactive."
+            );
+        }
 
         if (!isCompatible(request.type(), campaign)) {
             throw new ParticipationException(

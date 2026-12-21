@@ -30,9 +30,11 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -87,6 +89,19 @@ class CampaignControllerIT {
         mockMvc.perform(get("/api/campaigns").with(user(PUBLISHER)).param("status", "ACTIVE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+    }
+
+    @Test
+    @DisplayName("GET /api/campaigns sérialise ARCHIVED dans la réponse")
+    void shouldSerializeArchivedCampaignStatus() throws Exception {
+        when(campaignService.getActiveCampaigns()).thenReturn(List.of(new CampaignResponse(
+                1L, 2L, "Archived", LocalDate.now(), LocalDate.now().plusDays(5),
+                new BigDecimal("300"), PayoutModel.CPC, new BigDecimal("0.20"), CampaignStatus.ARCHIVED
+        )));
+
+        mockMvc.perform(get("/api/campaigns").with(user(PUBLISHER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ARCHIVED"));
     }
 
     @Test
@@ -156,5 +171,21 @@ class CampaignControllerIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\": \"ACTIVE\"}"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("PATCH statut accepte ARCHIVED")
+    void shouldAcceptArchivedStatus() throws Exception {
+        doNothing().when(campaignService).updateCampaignStatus(eq(1L), any(), eq(2L));
+
+        mockMvc.perform(patch("/api/campaigns/1/status")
+                        .with(user(ADVERTISER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"ARCHIVED\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(campaignService).updateCampaignStatus(
+                eq(1L), argThat(request -> request.status() == CampaignStatus.ARCHIVED), eq(2L)
+        );
     }
 }

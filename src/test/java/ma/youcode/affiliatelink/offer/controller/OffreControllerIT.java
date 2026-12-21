@@ -283,11 +283,15 @@ class OffreControllerIT {
     void shouldReturnOffreDetailWhenFound() throws Exception {
         when(offreService.getOffreById(5L)).thenReturn(new OffreDetailResponse(
                 5L, 2L, "Montre", "Desc", "https://watch.com",
-                Niche.TECH, Instant.now(), Set.of("tech"), List.of()
+                Niche.TECH, Instant.now(), Set.of("tech"), List.of(new CampaignResponse(
+                        9L, 5L, "Campagne archivée", LocalDate.now(), LocalDate.now().plusDays(10),
+                        new BigDecimal("100"), PayoutModel.CPC, new BigDecimal("0.5"), CampaignStatus.ARCHIVED
+                ))
         ));
 
         mockMvc.perform(get("/api/offres/5").with(user(PUBLISHER)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Montre"));
+                .andExpect(jsonPath("$.title").value("Montre"))
+                .andExpect(jsonPath("$.campaigns[0].status").value("ARCHIVED"));
     }
 }

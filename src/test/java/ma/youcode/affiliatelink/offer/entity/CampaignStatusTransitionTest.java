@@ -6,7 +6,6 @@ import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionExceptio
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -29,13 +28,7 @@ class CampaignStatusTransitionTest {
     }
 
     @ParameterizedTest(name = "transition autorisée {0} -> {1}")
-    @CsvSource({
-            "DRAFT, ACTIVE",
-            "ACTIVE, PAUSED",
-            "ACTIVE, ENDED",
-            "PAUSED, ACTIVE",
-            "PAUSED, ENDED"
-    })
+    @MethodSource("allowedTransitions")
     void shouldAllowLegalCampaignStatusTransitions(CampaignStatus from, CampaignStatus to) {
         Campaign campaign = campaignInStatus(from);
 
@@ -54,6 +47,20 @@ class CampaignStatusTransitionTest {
         assertThat(campaign.getStatus()).isEqualTo(from);
     }
 
+    static Stream<Arguments> allowedTransitions() {
+        return Stream.of(
+                Arguments.of(CampaignStatus.DRAFT, CampaignStatus.ACTIVE),
+                Arguments.of(CampaignStatus.DRAFT, CampaignStatus.ARCHIVED),
+                Arguments.of(CampaignStatus.ACTIVE, CampaignStatus.PAUSED),
+                Arguments.of(CampaignStatus.ACTIVE, CampaignStatus.ENDED),
+                Arguments.of(CampaignStatus.ACTIVE, CampaignStatus.ARCHIVED),
+                Arguments.of(CampaignStatus.PAUSED, CampaignStatus.ACTIVE),
+                Arguments.of(CampaignStatus.PAUSED, CampaignStatus.ENDED),
+                Arguments.of(CampaignStatus.PAUSED, CampaignStatus.ARCHIVED),
+                Arguments.of(CampaignStatus.ENDED, CampaignStatus.ARCHIVED)
+        );
+    }
+
     static Stream<Arguments> forbiddenTransitions() {
         return Stream.of(
                 Arguments.of(CampaignStatus.DRAFT, CampaignStatus.DRAFT),
@@ -66,7 +73,12 @@ class CampaignStatusTransitionTest {
                 Arguments.of(CampaignStatus.ENDED, CampaignStatus.DRAFT),
                 Arguments.of(CampaignStatus.ENDED, CampaignStatus.ACTIVE),
                 Arguments.of(CampaignStatus.ENDED, CampaignStatus.PAUSED),
-                Arguments.of(CampaignStatus.ENDED, CampaignStatus.ENDED)
+                Arguments.of(CampaignStatus.ENDED, CampaignStatus.ENDED),
+                Arguments.of(CampaignStatus.ARCHIVED, CampaignStatus.DRAFT),
+                Arguments.of(CampaignStatus.ARCHIVED, CampaignStatus.ACTIVE),
+                Arguments.of(CampaignStatus.ARCHIVED, CampaignStatus.PAUSED),
+                Arguments.of(CampaignStatus.ARCHIVED, CampaignStatus.ENDED),
+                Arguments.of(CampaignStatus.ARCHIVED, CampaignStatus.ARCHIVED)
         );
     }
 
@@ -118,6 +130,7 @@ class CampaignStatusTransitionTest {
                 campaign.changeStatus(CampaignStatus.ACTIVE);
                 campaign.changeStatus(CampaignStatus.ENDED);
             }
+            case ARCHIVED -> campaign.changeStatus(CampaignStatus.ARCHIVED);
         }
         return campaign;
     }

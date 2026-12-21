@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import ma.youcode.affiliatelink.affiliate.api.CommissionStatus;
+import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -140,5 +141,27 @@ public class Commission {
 
     public Instant getDecidedAt() {
         return decidedAt;
+    }
+
+    public void validate(Instant decidedAt) {
+        ensurePending();
+        this.status = CommissionStatus.VALIDEE;
+        this.rejectionReason = null;
+        this.decidedAt = decidedAt;
+    }
+
+    public void reject(String reason, Instant decidedAt) {
+        ensurePending();
+        this.status = CommissionStatus.REFUSEE;
+        this.rejectionReason = reason;
+        this.decidedAt = decidedAt;
+    }
+
+    private void ensurePending() {
+        if (this.status != CommissionStatus.EN_ATTENTE) {
+            throw new IllegalStatusTransitionException(
+                    "Une commission déjà validée ou refusée ne peut plus changer de statut."
+            );
+        }
     }
 }

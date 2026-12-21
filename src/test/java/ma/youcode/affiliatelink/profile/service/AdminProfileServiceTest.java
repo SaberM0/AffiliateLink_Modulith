@@ -1,5 +1,6 @@
 package ma.youcode.affiliatelink.profile.service;
 
+import jakarta.persistence.EntityManager;
 import ma.youcode.affiliatelink.common.Niche;
 import ma.youcode.affiliatelink.common.exception.IllegalStatusTransitionException;
 import ma.youcode.affiliatelink.common.exception.ResourceNotFoundException;
@@ -35,11 +36,14 @@ class AdminProfileServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private EntityManager entityManager;
+
     private AdminProfileService adminProfileService;
 
     @BeforeEach
     void setUp() {
-        adminProfileService = new AdminProfileServiceImpl(profileRepository, eventPublisher);
+        adminProfileService = new AdminProfileServiceImpl(profileRepository, eventPublisher, entityManager);
     }
 
     @Test
@@ -47,7 +51,7 @@ class AdminProfileServiceTest {
     void shouldNotPublishEventWhenProfileIsActivated() {
         Profile profile = new Publisher("user@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
         profile.setId(1L);
-        when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
+        when(profileRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(profile));
         when(profileRepository.save(any(Profile.class))).thenReturn(profile);
 
         adminProfileService.updateProfileStatus(1L, new UpdateProfileStatusRequest(ProfileStatus.ACTIVE));
@@ -62,20 +66,38 @@ class AdminProfileServiceTest {
         Profile profile = new Publisher("user@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
         profile.setId(1L);
         profile.changeStatus(ProfileStatus.ACTIVE);
-        when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
+        when(profileRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(profile));
         when(profileRepository.save(any(Profile.class))).thenReturn(profile);
 
         adminProfileService.updateProfileStatus(1L, new UpdateProfileStatusRequest(ProfileStatus.SUSPENDED));
 
         assertThat(profile.getStatus()).isEqualTo(ProfileStatus.SUSPENDED);
         verify(eventPublisher).publishEvent(new ProfileSuspended(1L));
+        org.mockito.Mockito.verify(entityManager)
+                .refresh(profile, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Test
+    @DisplayName("Une demande répétée vers le statut courant ne republie aucun événement")
+    void shouldIgnoreRepeatedStatusWithoutPublishingAnotherEvent() {
+        Profile profile = new Publisher("user@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
+        profile.setId(1L);
+        profile.changeStatus(ProfileStatus.ACTIVE);
+        when(profileRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(profile));
+
+        adminProfileService.updateProfileStatus(
+                1L, new UpdateProfileStatusRequest(ProfileStatus.ACTIVE)
+        );
+
+        verify(profileRepository, never()).save(any(Profile.class));
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
     void shouldRejectIllegalStatusTransition() {
         Profile profile = new Publisher("user@test.com", "John", "Doe", Niche.TECH, "Bio", "FR");
         profile.setId(1L);
-        when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
+        when(profileRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(profile));
 
         assertThatThrownBy(() -> adminProfileService.updateProfileStatus(
                 1L, new UpdateProfileStatusRequest(ProfileStatus.SUSPENDED)
@@ -87,7 +109,7 @@ class AdminProfileServiceTest {
     @Test
     @DisplayName("Un profil inexistant lève une ResourceNotFoundException")
     void shouldFailWhenProfileDoesNotExist() {
-        when(profileRepository.findById(999L)).thenReturn(Optional.empty());
+        when(profileRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> adminProfileService.updateProfileStatus(
                 999L, new UpdateProfileStatusRequest(ProfileStatus.ACTIVE)

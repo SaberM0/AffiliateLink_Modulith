@@ -21,7 +21,8 @@ import java.util.Objects;
  * Entité représentant une Campagne liée à une Offre.
  * Portée des règles métier :
  * - Une campagne est créée en DRAFT.
- * - Transitions autorisées (DRAFT->ACTIVE, ACTIVE->PAUSED/ENDED, PAUSED->ACTIVE/ENDED, ENDED->aucune).
+ * - Transitions autorisées : DRAFT->ACTIVE/ARCHIVED, ACTIVE->PAUSED/ENDED/ARCHIVED,
+ *   PAUSED->ACTIVE/ENDED/ARCHIVED, ENDED->ARCHIVED, ARCHIVED->aucune.
  * - Une campagne dont la date de fin est dépassée ne peut pas être activée.
  * - La date de fin d'une campagne est postérieure à sa date de début.
  * - Le budget est strictement positif.
@@ -193,10 +194,6 @@ public class Campaign {
 
     public CampaignStatus getStatus() {
         return status;
-    }
-
-    public void setStatus(CampaignStatus status) {
-        this.status = status;
     }
 
     @Override

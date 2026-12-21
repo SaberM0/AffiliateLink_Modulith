@@ -1,7 +1,11 @@
 package ma.youcode.affiliatelink.profile.repository;
 
 import ma.youcode.affiliatelink.profile.entity.Profile;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -31,4 +35,8 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
      * @return un Optional contenant le profil s'il existe.
      */
     Optional<Profile> findByEmail(String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Profile p WHERE p.id = :profileId")
+    Optional<Profile> findByIdForUpdate(@Param("profileId") Long profileId);
 }
