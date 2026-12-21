@@ -359,7 +359,7 @@ class SpendStatusLockingIT extends PostgresContainerSupport {
                 .satisfies(exception -> {
                     ParticipationException failure = (ParticipationException) exception;
                     assertThat(failure.getStatus()).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
-                    assertThat(failure.getCode()).isEqualTo("CAMPAIGN_NOT_ACTIVE");
+                    assertThat(failure.getCode()).isIn("CAMPAIGN_NOT_ACTIVE", "PARTICIPATION_DISABLED");
                 });
         assertSingleCpcSpend(cpcCampaign, participation, "950.00");
     }

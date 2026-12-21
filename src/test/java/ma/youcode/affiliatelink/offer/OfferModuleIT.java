@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.concurrent.ThreadLocalRandom;
@@ -32,7 +33,7 @@ class OfferModuleIT extends PostgresContainerSupport {
     @Autowired
     private CampaignRepository campaignRepository;
 
-    @Autowired
+    @MockitoBean
     private ProfileApi profileApi;
 
     @Test

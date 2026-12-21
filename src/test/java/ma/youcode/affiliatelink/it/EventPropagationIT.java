@@ -16,8 +16,8 @@ import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.Co
 import ma.youcode.affiliatelink.affiliate.internal.infrastructure.persistence.ParticipationRepository;
 import ma.youcode.affiliatelink.common.Niche;
 import ma.youcode.affiliatelink.common.event.BudgetExhausted;
-import ma.youcode.affiliatelink.offer.CampaignPromotionStopped;
 import ma.youcode.affiliatelink.offer.OfferApi;
+import ma.youcode.affiliatelink.offer.api.CampaignPromotionStopped;
 import ma.youcode.affiliatelink.offer.dto.request.UpdateCampaignStatusRequest;
 import ma.youcode.affiliatelink.offer.entity.Campaign;
 import ma.youcode.affiliatelink.offer.entity.CampaignStatus;
